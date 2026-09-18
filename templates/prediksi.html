@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Hasil Prediksi - KursPrediksi{% endblock %}
+{% block content %}
+<h1>Hasil Prediksi Kurs USD/IDR</h1>
+<p class="subtitle">Berdasarkan Data Inputan Sebelumnya — Prediksi Untuk Hari Berikutnya</p>
+
+<div class="grid-3">
+  <div class="stat-card">
+    <span class="stat-label">DATA AKTUAL HARI INI</span>
+    <span class="stat-value">{{ close_hari_ini }}</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">PREDIKSI XGBOOST</span>
+    <span class="stat-value">{{ pred_xgb }}</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">PREDIKSI LIGHTGBM</span>
+    <span class="stat-value">{{ pred_lgbm }}</span>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Grafik Pergerakan Kurs dan Prediksi</h3>
+  <canvas id="chartPrediksi" height="90"></canvas>
+</div>
+
+<script>
+new Chart(document.getElementById('chartPrediksi'), {
+  type: 'bar',
+  data: {
+    labels: ['Hari ini (aktual)', 'Prediksi XGBoost', 'Prediksi LightGBM'],
+    datasets: [{
+      label: 'Kurs USD/IDR',
+      data: [{{ close_hari_ini }}, {{ pred_xgb }}, {{ pred_lgbm }}],
+    }]
+  }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Input Data - KursPrediksi{% endblock %}
+{% block content %}
+<h1>Prediksi Kurs USD/IDR</h1>
+<p class="subtitle">Masukkan data Kurs hari ini untuk mendapatkan prediksi close besok menggunakan XGBoost &amp; LightGBM</p>
+
+<form action="/prediksi" method="POST" class="card">
+  <h3>1. Data Harga Hari Ini</h3>
+  <div class="grid-4">
+    <label>OPEN<input type="number" step="0.01" name="open" required></label>
+    <label>HIGH<input type="number" step="0.01" name="high" required></label>
+    <label>LOW<input type="number" step="0.01" name="low" required></label>
+    <label>CLOSE<input type="number" step="0.01" name="close" required></label>
+  </div>
+
+  <h3>2. Close 3 Hari Sebelumnya</h3>
+  <div class="grid-3">
+    <label>CLOSE KEMARIN (Lag1)<input type="number" step="0.01" name="lag1" required></label>
+    <label>CLOSE 2 HARI LALU (Lag2)<input type="number" step="0.01" name="lag2" required></label>
+    <label>CLOSE 3 HARI LALU (Lag3)<input type="number" step="0.01" name="lag3" required></label>
+  </div>
+
+  <div class="btn-row">
+    <button type="submit" class="btn-primary">PREDIKSI CLOSE BESOK</button>
+    <button type="reset" class="btn-secondary">RESET</button>
+  </div>
+</form>
+{% endblock %}

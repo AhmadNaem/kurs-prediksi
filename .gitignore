@@ -1,0 +1,11 @@
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+models/*.pkl
+models/best_params.json
+models/metrics.json
+.vscode/
+.idea/
+*.log

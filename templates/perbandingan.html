@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Perbandingan Model - KursPrediksi{% endblock %}
+{% block content %}
+<h1>Perbandingan Model XGBoost &amp; LightGBM</h1>
+<p class="subtitle">Evaluasi performa berdasarkan pengujian pada data historis kurs USD/IDR</p>
+
+<div class="grid-3">
+  <div class="stat-card"><span class="stat-label">MAE</span></div>
+  <div class="stat-card"><span class="stat-label">MAPE</span></div>
+  <div class="stat-card"><span class="stat-label">RMSE</span></div>
+</div>
+
+<div class="card">
+  <h3>Tabel Evaluasi Model</h3>
+  <table class="eval-table">
+    <thead>
+      <tr><th>Model</th><th>MAE</th><th>MAPE</th><th>RMSE</th></tr>
+    </thead>
+    <tbody>
+      {% for nama, m in metrics.items() %}
+      <tr>
+        <td>{{ nama }}</td>
+        <td>{{ m.MAE }}</td>
+        <td>{{ m.MAPE }}%</td>
+        <td>{{ m.RMSE }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>Grafik Perbandingan</h3>
+  <canvas id="chartPerbandingan" height="90"></canvas>
+</div>
+
+<script>
+const history = {{ history | tojson }};
+new Chart(document.getElementById('chartPerbandingan'), {
+  type: 'line',
+  data: {
+    labels: history.tanggal,
+    datasets: [
+      {label: 'Aktual', data: history.aktual, borderWidth: 2},
+      {label: 'XGBoost', data: history.prediksi_xgboost, borderWidth: 2},
+      {label: 'LightGBM', data: history.prediksi_lightgbm, borderWidth: 2},
+    ]
+  }
+});
+</script>
+{% endblock %}

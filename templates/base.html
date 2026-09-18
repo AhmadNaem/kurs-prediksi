@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>{% block title %}KursPrediksi{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+</head>
+<body>
+  <nav class="navbar">
+    <div class="brand">Kurs<span>Prediksi</span></div>
+    <div class="nav-links">
+      <a href="/" class="{{ 'active' if active=='input' else '' }}">Input Data</a>
+      <a href="/perbandingan" class="{{ 'active' if active=='perbandingan' else '' }}">Perbandingan Model</a>
+    </div>
+  </nav>
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
