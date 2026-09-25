@@ -1,7 +1,6 @@
 """
 preprocessing.py
-Tahap Pre-Processing Data — sesuai Proposal BAB III.E.1
-
+Tahap Pre-Processing Data
 Langkah:
 1. Pengecekan missing value
 2. Penyesuaian format tanggal
@@ -25,7 +24,6 @@ def load_raw_data(path: str) -> pd.DataFrame:
 
 
 def preprocess(df: pd.DataFrame) -> pd.DataFrame:
-    """Menjalankan 4 tahap preprocessing sesuai proposal."""
     df = df.copy()
 
     # 1. Pengecekan missing value -> hapus baris kosong pada kolom inti
