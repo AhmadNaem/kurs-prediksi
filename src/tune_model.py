@@ -2,12 +2,6 @@
 tune_model.py
 Hyperparameter tuning untuk XGBoost & LightGBM pada prediksi kurs USD/IDR.
 
-Menggunakan RandomizedSearchCV + TimeSeriesSplit, karena data bersifat
-time series (tidak boleh diacak sembarangan seperti KFold biasa —
-data masa depan tidak boleh "bocor" ke proses training).
-
-Output:
-    ../models/best_params.json  -> parameter terbaik untuk kedua model
 """
 
 import json

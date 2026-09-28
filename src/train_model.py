@@ -1,12 +1,6 @@
 """
 train_model.py
-Pelatihan model XGBoost & LightGBM — sesuai Proposal BAB III.E.3-5
-dan alur Flowchart Sistem (Gambar 5): Training paralel -> Prediksi -> Evaluasi
 
-Menghasilkan:
-    ../models/xgboost_model.pkl
-    ../models/lightgbm_model.pkl
-    ../models/metrics.json   (dipakai halaman "Perbandingan Model")
 """
 
 import json

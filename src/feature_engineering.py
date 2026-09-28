@@ -1,11 +1,6 @@
 """
 feature_engineering.py
-Pembuatan Lag Feature — sesuai Proposal BAB III.E.2 dan persamaan (9)
 
-Fitur yang dibentuk (7 fitur input, sesuai Gambar 8 wireframe):
-    Open_t, High_t, Low_t, Close_t, Lag1 (Close_t-1), Lag2 (Close_t-2), Lag3 (Close_t-3)
-Target:
-    Close_t+1
 """
 
 import pandas as pd
