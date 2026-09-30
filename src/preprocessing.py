@@ -1,5 +1,8 @@
 """
 preprocessing.py
+Tahap Pre-Processing Data — sesuai Proposal BAB III.E.1, DIPERLUAS dengan
+perbaikan kualitas data yang ditemukan pada dataset Yahoo Finance:
+
 Langkah:
 1. Pengecekan missing value
 2. Penyesuaian format tanggal
@@ -7,7 +10,13 @@ Langkah:
 4. Pemilihan variabel (Tanggal, Open, High, Low, Close)
 5. (TAMBAHAN) Perbaikan angka yang rusak/tidak masuk akal
 6. (TAMBAHAN) Deteksi & interpolasi nilai placeholder yang berulang
+7. (TAMBAHAN) Cek konsistensi antar kolom OHLC di baris yang sama
 
+CATATAN PENTING SOAL MIN_KURS/MAX_KURS:
+Rentang ini dipakai untuk menentukan apakah sebuah angka "masuk akal"
+sebagai kurs USD/IDR. Kalau di masa depan kurs asli bergerak jauh di luar
+rentang ini, rentang ini WAJIB dilebarkan dulu secara manual sebelum
+menjalankan ulang script ini pada data yang baru.
 """
 
 import pandas as pd
@@ -35,9 +44,15 @@ def load_raw_data(path: str, sep=None) -> pd.DataFrame:
 
 
 def _reconstruct_corrupted_number(raw_value, reference):
-
+    """Memperbaiki angka yang rusak dengan mencoba semua kemungkinan posisi
+    titik desimal dari sisa digit yang ada, lalu memilih kandidat yang
+    (a) berada dalam rentang wajar kurs (MIN_KURS-MAX_KURS), dan
+    (b) paling dekat dengan nilai referensi. Kalau tidak ada kandidat yang
+    masuk rentang, fallback ke kandidat manapun yang paling dekat referensi.
+    """
     digits = raw_value.replace(".", "").replace(",", "")
     best_val, best_diff = None, None
+    best_fallback, best_fallback_diff = None, None
 
     for split in range(1, len(digits) + 1):
         intpart, decpart = digits[:split], digits[split:]
@@ -47,22 +62,23 @@ def _reconstruct_corrupted_number(raw_value, reference):
             val = float(f"{intpart}.{decpart}") if decpart else float(intpart)
         except ValueError:
             continue
-        if not (MIN_KURS <= val <= MAX_KURS):
-            continue
-        diff = abs(val - reference) if reference is not None else 0
-        if best_val is None or diff < best_diff:
-            best_val, best_diff = val, diff
 
-    return best_val
+        diff = abs(val - reference) if reference is not None else 0
+
+        if best_fallback is None or diff < best_fallback_diff:
+            best_fallback, best_fallback_diff = val, diff
+
+        if MIN_KURS <= val <= MAX_KURS:
+            if best_val is None or diff < best_diff:
+                best_val, best_diff = val, diff
+
+    return best_val if best_val is not None else best_fallback
 
 
 def _fix_corrupted_numbers(df: pd.DataFrame) -> pd.DataFrame:
     """Memperbaiki nilai yang rusak formatnya ATAU tidak masuk akal
     besarannya (di luar MIN_KURS-MAX_KURS), dengan referensi dinamis dari
-    nilai bersih lain di baris yang sama, atau Close hari sebelumnya.
-    Nilai yang gagal direkonstruksi (informasinya sudah hilang, misal
-    tersisa cuma 1 digit) diisi NaN untuk diinterpolasi belakangan.
-    """
+    nilai bersih lain di baris yang sama, atau Close hari sebelumnya."""
     df = df.copy()
     fixed = {c: [] for c in PRICE_COLUMNS}
     prev_close = None
@@ -88,7 +104,7 @@ def _fix_corrupted_numbers(df: pd.DataFrame) -> pd.DataFrame:
         for c in PRICE_COLUMNS:
             v = raw[c]
             if isinstance(v, tuple):
-                v = _reconstruct_corrupted_number(v[1], ref)  # None -> NaN -> diinterpolasi nanti
+                v = _reconstruct_corrupted_number(v[1], ref)
             fixed[c].append(v)
 
         if fixed["Close"][-1] is not None:
@@ -109,10 +125,7 @@ def _fix_corrupted_numbers(df: pd.DataFrame) -> pd.DataFrame:
 def _fix_placeholder_duplicates(df: pd.DataFrame, max_iter: int = 5) -> pd.DataFrame:
     """Mendeteksi nilai yang berulang identik (>=2 kali) DAN menyimpang
     >2% dari median 11 hari di sekitarnya -> dianggap placeholder,
-    dihapus lalu diinterpolasi berbasis waktu. Diulang sampai konvergen
-    supaya klaster placeholder yang berdempetan ikut terdeteksi.
-    NaN dari tahap sebelumnya (_fix_corrupted_numbers) juga otomatis
-    ikut diinterpolasi di sini."""
+    dihapus lalu diinterpolasi berbasis waktu. Diulang sampai konvergen."""
     df = df.set_index("Tanggal")
 
     for _ in range(max_iter):
@@ -130,6 +143,7 @@ def _fix_placeholder_duplicates(df: pd.DataFrame, max_iter: int = 5) -> pd.DataF
         if changed == 0:
             break
 
+    # Jaring pengaman: NaN yang masih tersisa (mis. di ujung data)
     for c in PRICE_COLUMNS:
         df[c] = df[c].ffill().bfill()
 
@@ -137,18 +151,14 @@ def _fix_placeholder_duplicates(df: pd.DataFrame, max_iter: int = 5) -> pd.DataF
 
 
 def preprocess(df: pd.DataFrame, fix_corruption: bool = True) -> pd.DataFrame:
-    """Menjalankan seluruh tahap preprocessing.
-    fix_corruption=True (default): jalankan juga perbaikan angka rusak
-    dan placeholder berulang. Set False kalau data sudah dipastikan bersih.
-    """
+    """Menjalankan seluruh tahap preprocessing."""
     df = df.copy()
 
     if "Tanggal" not in df.columns and "Date" in df.columns:
         df = df.rename(columns={"Date": "Tanggal"})
 
     # dayfirst=True salah kalau dipaksakan ke format ISO (yyyy-mm-dd) --
-    # jadi dicoba dulu dua-duanya, pilih yang menghasilkan NaT paling sedikit
-    # (cocok baik untuk format ISO ataupun dd/mm/yyyy ala Yahoo Finance mentah).
+    # jadi dicoba dulu dua-duanya, pilih yang menghasilkan NaT paling sedikit.
     parsed_iso = pd.to_datetime(df["Tanggal"], errors="coerce", dayfirst=False)
     parsed_dmy = pd.to_datetime(df["Tanggal"], errors="coerce", dayfirst=True)
     df["Tanggal"] = parsed_iso if parsed_iso.isna().sum() <= parsed_dmy.isna().sum() else parsed_dmy

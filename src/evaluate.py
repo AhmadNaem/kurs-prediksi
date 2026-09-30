@@ -1,5 +1,6 @@
 """
-
+evaluate.py
+Metrik evaluasi — sesuai Proposal BAB II.B.7-9, persamaan (10), (11), (12)
 """
 
 import numpy as np
