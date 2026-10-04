@@ -5,28 +5,55 @@
 <p class="subtitle">Evaluasi performa berdasarkan pengujian pada data historis kurs USD/IDR</p>
 
 <div class="grid-3">
-  <div class="stat-card"><span class="stat-label">MAE</span></div>
-  <div class="stat-card"><span class="stat-label">MAPE</span></div>
-  <div class="stat-card"><span class="stat-label">RMSE</span></div>
+  <div class="stat-card">
+    <span class="stat-label">XGBOOST (TESTING)</span>
+    <span class="stat-value">MAE {{ metrics.XGBoost.Testing.MAE }}</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">LIGHTGBM (TESTING)</span>
+    <span class="stat-value">MAE {{ metrics.LightGBM.Testing.MAE }}</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">MODEL TERBAIK</span>
+    <span class="stat-value">{{ 'XGBoost' if metrics.XGBoost.Testing.MAE < metrics.LightGBM.Testing.MAE else 'LightGBM' }}</span>
+  </div>
 </div>
 
 <div class="card">
-  <h3>Tabel Evaluasi Model</h3>
+  <h3>Tabel Evaluasi Model (Training / Validation / Testing)</h3>
   <table class="eval-table">
     <thead>
-      <tr><th>Model</th><th>MAE</th><th>MAPE</th><th>RMSE</th></tr>
+      <tr><th>Model</th><th>Tahap</th><th>MAE</th><th>MAPE</th><th>RMSE</th></tr>
     </thead>
     <tbody>
       {% for nama, m in metrics.items() %}
       <tr>
-        <td>{{ nama }}</td>
-        <td>{{ m.MAE }}</td>
-        <td>{{ m.MAPE }}%</td>
-        <td>{{ m.RMSE }}</td>
+        <td rowspan="3">{{ nama }}</td>
+        <td>Training</td>
+        <td>{{ m.Training.MAE }}</td>
+        <td>{{ m.Training.MAPE }}%</td>
+        <td>{{ m.Training.RMSE }}</td>
+      </tr>
+      <tr>
+        <td>Validation (CV)</td>
+        <td>{{ m.Validation_CV.MAE }}</td>
+        <td>—</td>
+        <td>—</td>
+      </tr>
+      <tr>
+        <td><strong>Testing</strong></td>
+        <td><strong>{{ m.Testing.MAE }}</strong></td>
+        <td><strong>{{ m.Testing.MAPE }}%</strong></td>
+        <td><strong>{{ m.Testing.RMSE }}</strong></td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  <p class="subtitle" style="margin-top:12px;font-size:12px;">
+    Validation (CV) = rata-rata MAE dari 5-fold TimeSeriesSplit cross-validation
+    saat pencarian parameter terbaik, dihitung di dalam data training.
+    Angka Testing adalah hasil evaluasi akhir yang dilaporkan sebagai hasil penelitian.
+  </p>
 </div>
 
 <div class="card">
@@ -35,15 +62,15 @@
 </div>
 
 <script>
-const history = {{ history | tojson }};
+const historyData = {{ history | tojson }};
 new Chart(document.getElementById('chartPerbandingan'), {
   type: 'line',
   data: {
-    labels: history.tanggal,
+    labels: historyData.tanggal,
     datasets: [
-      {label: 'Aktual', data: history.aktual, borderWidth: 2},
-      {label: 'XGBoost', data: history.prediksi_xgboost, borderWidth: 2},
-      {label: 'LightGBM', data: history.prediksi_lightgbm, borderWidth: 2},
+      {label: 'Aktual', data: historyData.aktual, borderWidth: 2},
+      {label: 'XGBoost', data: historyData.prediksi_xgboost, borderWidth: 2},
+      {label: 'LightGBM', data: historyData.prediksi_lightgbm, borderWidth: 2},
     ]
   }
 });

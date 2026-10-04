@@ -21,11 +21,13 @@ FEATURE_ORDER = ["Open", "High", "Low", "Close", "Lag1", "Lag2", "Lag3"]
 
 @app.route("/", methods=["GET"])
 def input_data():
+    """Halaman Input Data (Gambar 8)."""
     return render_template("input_data.html")
 
 
 @app.route("/prediksi", methods=["POST"])
 def prediksi():
+    """Halaman Hasil Prediksi (Gambar 9) - use case 'Lihat hasil prediksi'."""
     form = request.form
     fitur = {
         "Open": float(form["open"]),
@@ -51,6 +53,7 @@ def prediksi():
 
 @app.route("/perbandingan", methods=["GET"])
 def perbandingan():
+    """Halaman Perbandingan Model (Gambar 10) - metrik MAE, RMSE, MAPE."""
     return render_template(
         "perbandingan.html",
         metrics=METRICS["metrics"],
