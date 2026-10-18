@@ -7,15 +7,21 @@
 <div class="grid-3">
   <div class="stat-card">
     <span class="stat-label">DATA AKTUAL HARI INI</span>
-    <span class="stat-value">{{ close_hari_ini }}</span>
+    <span class="stat-value">{{ close_hari_ini | fmt }}</span>
   </div>
   <div class="stat-card">
     <span class="stat-label">PREDIKSI XGBOOST</span>
-    <span class="stat-value">{{ pred_xgb }}</span>
+    <span class="stat-value">{{ xgb.nilai | fmt }}</span>
+    <span class="stat-sub {{ 'naik' if xgb.arah == 'naik' else ('turun' if xgb.arah == 'turun' else '') }}">
+      {{ '%+.2f'|format(xgb.selisih) | replace('.', ',') }} ({{ '%+.3f'|format(xgb.persen) | replace('.', ',') }}%), {{ xgb.arah }}
+    </span>
   </div>
   <div class="stat-card">
     <span class="stat-label">PREDIKSI LIGHTGBM</span>
-    <span class="stat-value">{{ pred_lgbm }}</span>
+    <span class="stat-value">{{ lgbm.nilai | fmt }}</span>
+    <span class="stat-sub {{ 'naik' if lgbm.arah == 'naik' else ('turun' if lgbm.arah == 'turun' else '') }}">
+      {{ '%+.2f'|format(lgbm.selisih) | replace('.', ',') }} ({{ '%+.3f'|format(lgbm.persen) | replace('.', ',') }}%), {{ lgbm.arah }}
+    </span>
   </div>
 </div>
 
@@ -24,15 +30,30 @@
   <canvas id="chartPrediksi" height="90"></canvas>
 </div>
 
+<p class="note">
+  Prediksi ini hanya berdasarkan data harga historis. Untuk melihat seberapa akurat
+  kedua model pada data uji, buka halaman
+  <a href="/perbandingan">Perbandingan Model</a>.
+</p>
+
 <script>
+const grafik = {{ grafik | tojson }};
+Chart.defaults.color = '#9ba2c7';
+Chart.defaults.borderColor = '#232a4d';
 new Chart(document.getElementById('chartPrediksi'), {
-  type: 'bar',
+  type: 'line',
   data: {
-    labels: ['Hari ini (aktual)', 'Prediksi XGBoost', 'Prediksi LightGBM'],
-    datasets: [{
-      label: 'Kurs USD/IDR',
-      data: [{{ close_hari_ini }}, {{ pred_xgb }}, {{ pred_lgbm }}],
-    }]
+    labels: grafik.labels,
+    datasets: [
+      {label: 'Aktual', data: grafik.aktual, borderColor: '#e6e8f0', backgroundColor: '#e6e8f0', borderWidth: 2, pointRadius: 4},
+      {label: 'Prediksi XGBoost', data: grafik.xgboost, borderColor: '#4da3ff', backgroundColor: '#4da3ff', borderWidth: 2, borderDash: [6, 4], pointRadius: 5},
+      {label: 'Prediksi LightGBM', data: grafik.lightgbm, borderColor: '#ff9f43', backgroundColor: '#ff9f43', borderWidth: 2, borderDash: [6, 4], pointRadius: 5},
+    ]
+  },
+  options: {
+    interaction: {mode: 'index', intersect: false},
+    plugins: {legend: {labels: {color: '#e6e8f0'}}},
+    scales: {y: {title: {display: true, text: 'Kurs USD/IDR'}}}
   }
 });
 </script>

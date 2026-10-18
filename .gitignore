@@ -6,6 +6,8 @@ __pycache__/
 models/*.pkl
 models/best_params.json
 models/metrics.json
+data/usdidr_features.csv
 .vscode/
 .idea/
 *.log
+hasil_evaluasi.csv

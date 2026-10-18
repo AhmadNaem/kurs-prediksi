@@ -1,16 +1,25 @@
 """
 preprocessing.py
-Tahap Pre-Processing Data — sesuai Proposal BAB III.E.1, DIPERLUAS dengan
-perbaikan kualitas data yang ditemukan pada dataset Yahoo Finance:
+Tahap Pre-Processing Data.
 
-Langkah:
+Langkah sesuai Proposal BAB III.E.1:
 1. Pengecekan missing value
 2. Penyesuaian format tanggal
 3. Pengurutan data berdasarkan waktu
 4. Pemilihan variabel (Tanggal, Open, High, Low, Close)
-5. (TAMBAHAN) Perbaikan angka yang rusak/tidak masuk akal
-6. (TAMBAHAN) Deteksi & interpolasi nilai placeholder yang berulang
-7. (TAMBAHAN) Cek konsistensi antar kolom OHLC di baris yang sama
+
+Langkah TAMBAHAN (tidak ada di proposal -- perlu dijelaskan di Bab III/metodologi),
+dibuat karena dataset Yahoo Finance mengandung angka rusak:
+5. Perbaikan angka yang rusak/tidak masuk akal
+6. Deteksi & interpolasi nilai placeholder yang berulang
+
+Konsistensi OHLC (High >= Low, Close/Open di antara Low-High) TIDAK diperbaiki
+otomatis; hanya dilaporkan lewat laporan_konsistensi_ohlc(), karena data FX
+Yahoo memang sering tidak konsisten antar kolom dan menghapusnya akan mengubah data.
+
+Catatan: interpolasi (langkah 6) dan rolling median center=True memakai nilai
+tetangga di sisi masa depan. Efeknya terbatas pada baris yang diperbaiki, tapi
+sebaiknya disebut sebagai keterbatasan.
 
 CATATAN PENTING SOAL MIN_KURS/MAX_KURS:
 Rentang ini dipakai untuk menentukan apakah sebuah angka "masuk akal"
@@ -21,6 +30,8 @@ menjalankan ulang script ini pada data yang baru.
 
 import pandas as pd
 import numpy as np
+
+from config import RAW_DATA_PATH, CLEAN_DATA_PATH
 
 REQUIRED_COLUMNS = ["Tanggal", "Open", "High", "Low", "Close"]
 PRICE_COLUMNS = ["Open", "High", "Low", "Close"]
@@ -177,9 +188,25 @@ def preprocess(df: pd.DataFrame, fix_corruption: bool = True) -> pd.DataFrame:
     return df
 
 
+def laporan_konsistensi_ohlc(df: pd.DataFrame) -> dict:
+    """Menghitung baris yang kolom OHLC-nya tidak konsisten (hanya laporan,
+    data TIDAK diubah)."""
+    return {
+        "High < Low": int((df["High"] < df["Low"]).sum()),
+        "Close > High": int((df["Close"] > df["High"]).sum()),
+        "Close < Low": int((df["Close"] < df["Low"]).sum()),
+        "Open > High": int((df["Open"] > df["High"]).sum()),
+        "Open < Low": int((df["Open"] < df["Low"]).sum()),
+        "Open == Close": int((df["Open"] == df["Close"]).sum()),
+    }
+
+
 if __name__ == "__main__":
-    raw = load_raw_data("../data/usdidr_historis.csv")
+    raw = load_raw_data(str(RAW_DATA_PATH))
     clean = preprocess(raw)
-    clean.to_csv("../data/usdidr_clean.csv", index=False)
-    print(f"Data bersih: {len(clean)} baris")
+    clean.to_csv(CLEAN_DATA_PATH, index=False)
+    print(f"Data bersih: {len(clean)} baris -> {CLEAN_DATA_PATH}")
     print(clean.describe())
+    print("\nLaporan konsistensi OHLC (tidak diperbaiki otomatis):")
+    for k, v in laporan_konsistensi_ohlc(clean).items():
+        print(f"  {k}: {v} baris")

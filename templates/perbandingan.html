@@ -1,59 +1,74 @@
 {% extends "base.html" %}
 {% block title %}Perbandingan Model - KursPrediksi{% endblock %}
+
+{% macro pct(v, d=1) -%}{%- if v is none -%}-{%- else -%}{{ v | fmt(d) }}%{%- endif -%}{%- endmacro %}
+
 {% block content %}
 <h1>Perbandingan Model XGBoost &amp; LightGBM</h1>
-<p class="subtitle">Evaluasi performa berdasarkan pengujian pada data historis kurs USD/IDR</p>
+<p class="subtitle">Evaluasi performa berdasarkan pengujian pada data historis kurs USD/IDR 2002–2025</p>
+
+{% if model_error %}
+<div class="alert alert-warn" role="alert">{{ model_error }}</div>
+{% else %}
+
+{% if data_split %}
+<p class="note">
+  Data training: {{ data_split.training.jumlah | fmt(0) }} hari ({{ data_split.training.dari }} sampai {{ data_split.training.sampai }}).
+  Data testing: {{ data_split.testing.jumlah | fmt(0) }} hari ({{ data_split.testing.dari }} sampai {{ data_split.testing.sampai }}).
+  Kartu ringkasan dan grafik di bawah memakai data testing.
+</p>
+{% endif %}
 
 <div class="grid-3">
+  {% for k in kartu %}
   <div class="stat-card">
-    <span class="stat-label">XGBOOST (TESTING)</span>
-    <span class="stat-value">MAE {{ metrics.XGBoost.Testing.MAE }}</span>
+    <span class="stat-label">{{ k.label }}</span>
+    <ul class="stat-list">
+      <li class="{{ 'best' if k.terbaik == 'XGBoost' else '' }}"><span>XGBoost</span><strong>{{ k.nilai.XGBoost | fmt }}</strong></li>
+      <li class="{{ 'best' if k.terbaik == 'LightGBM' else '' }}"><span>LightGBM</span><strong>{{ k.nilai.LightGBM | fmt }}</strong></li>
+    </ul>
   </div>
-  <div class="stat-card">
-    <span class="stat-label">LIGHTGBM (TESTING)</span>
-    <span class="stat-value">MAE {{ metrics.LightGBM.Testing.MAE }}</span>
-  </div>
-  <div class="stat-card">
-    <span class="stat-label">MODEL TERBAIK</span>
-    <span class="stat-value">{{ 'XGBoost' if metrics.XGBoost.Testing.MAE < metrics.LightGBM.Testing.MAE else 'LightGBM' }}</span>
-  </div>
+  {% endfor %}
 </div>
 
 <div class="card">
-  <h3>Tabel Evaluasi Model (Training / Validation / Testing)</h3>
+  <h3>Tabel Evaluasi Model</h3>
+  <div class="table-wrap">
   <table class="eval-table">
     <thead>
-      <tr><th>Model</th><th>Tahap</th><th>MAE</th><th>MAPE</th><th>RMSE</th></tr>
+      <tr>
+        <th>Model</th><th>Proses</th><th>MAE</th><th>RMSE</th><th>MAPE</th>
+        <th>Akurasi</th><th>Akurasi dalam ±0,5%</th><th>Akurasi arah</th><th>Keterangan</th>
+      </tr>
     </thead>
     <tbody>
-      {% for nama, m in metrics.items() %}
+      {% for r in baris %}
       <tr>
-        <td rowspan="3">{{ nama }}</td>
-        <td>Training</td>
-        <td>{{ m.Training.MAE }}</td>
-        <td>{{ m.Training.MAPE }}%</td>
-        <td>{{ m.Training.RMSE }}</td>
-      </tr>
-      <tr>
-        <td>Validation (CV)</td>
-        <td>{{ m.Validation_CV.MAE }}</td>
-        <td>—</td>
-        <td>—</td>
-      </tr>
-      <tr>
-        <td><strong>Testing</strong></td>
-        <td><strong>{{ m.Testing.MAE }}</strong></td>
-        <td><strong>{{ m.Testing.MAPE }}%</strong></td>
-        <td><strong>{{ m.Testing.RMSE }}</strong></td>
+        {% if r.awal %}<td rowspan="{{ r.span }}"><strong>{{ r.model }}</strong></td>{% endif %}
+        <td>{{ r.proses }}</td>
+        <td>{{ r.m.MAE | fmt }}</td>
+        <td>{{ r.m.RMSE | fmt }}</td>
+        <td>{{ pct(r.m.MAPE, 2) }}</td>
+        <td>{{ pct(r.m.Akurasi, 2) }}</td>
+        <td>{{ pct(r.m.Akurasi_Toleransi, 1) }}</td>
+        <td>{{ pct(r.m.Akurasi_Arah, 1) }}</td>
+        <td class="ket">
+          {{ r.keterangan }}
+          {% if r.terbaik %}<br><span class="badge badge-ok">MAE testing terendah</span>{% endif %}
+        </td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
-  <p class="subtitle" style="margin-top:12px;font-size:12px;">
-    Validation (CV) = rata-rata MAE dari 5-fold TimeSeriesSplit cross-validation
-    saat pencarian parameter terbaik, dihitung di dalam data training.
-    Angka Testing adalah hasil evaluasi akhir yang dilaporkan sebagai hasil penelitian.
-  </p>
+  </div>
+  <div class="legend-note">
+    <p><strong>Akurasi</strong> = 100% dikurangi MAPE. Karena kurs bergerak kecil dari hari ke hari, nilainya hampir selalu di atas 98%, sehingga selisih antar model terlihat tipis.</p>
+    <p><strong>Akurasi dalam ±0,5%</strong> = persentase prediksi yang meleset tidak lebih dari 0,5% dari kurs aktual.</p>
+    <p><strong>Akurasi arah</strong> = persentase prediksi naik atau turun yang benar dibanding Close hari ini.
+    {% if base_rate is not none %}Pada data testing kurs naik di {{ base_rate | fmt(1) }}% hari, jadi akurasi arah di sekitar 50% setara tebakan acak.{% endif %}</p>
+    <p><strong>Validasi (CV)</strong> = hasil prediksi out-of-fold saat tuning: tiap fold diuji oleh model yang dilatih pada data sebelumnya, lalu semua fold digabung. Baris ini hanya muncul kalau <code>tune_model.py</code> sudah dijalankan.</p>
+    <p>Selisih besar antara Training dan Testing berarti model bagus pada data yang pernah dilihat tetapi turun pada data baru.</p>
+  </div>
 </div>
 
 <div class="card">
@@ -63,16 +78,28 @@
 
 <script>
 const historyData = {{ history | tojson }};
+Chart.defaults.color = '#9ba2c7';
+Chart.defaults.borderColor = '#232a4d';
 new Chart(document.getElementById('chartPerbandingan'), {
   type: 'line',
   data: {
     labels: historyData.tanggal,
     datasets: [
-      {label: 'Aktual', data: historyData.aktual, borderWidth: 2},
-      {label: 'XGBoost', data: historyData.prediksi_xgboost, borderWidth: 2},
-      {label: 'LightGBM', data: historyData.prediksi_lightgbm, borderWidth: 2},
+      {label: 'Aktual', data: historyData.aktual, borderColor: '#e6e8f0', borderWidth: 1.5, pointRadius: 0},
+      {label: 'XGBoost', data: historyData.prediksi_xgboost, borderColor: '#4da3ff', borderWidth: 1.5, pointRadius: 0},
+      {label: 'LightGBM', data: historyData.prediksi_lightgbm, borderColor: '#ff9f43', borderWidth: 1.5, pointRadius: 0},
     ]
+  },
+  options: {
+    animation: false,
+    interaction: {mode: 'index', intersect: false},
+    plugins: {legend: {labels: {color: '#e6e8f0'}}},
+    scales: {
+      x: {ticks: {maxTicksLimit: 10}},
+      y: {title: {display: true, text: 'Kurs USD/IDR'}}
+    }
   }
 });
 </script>
+{% endif %}
 {% endblock %}

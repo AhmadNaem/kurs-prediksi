@@ -1,16 +1,23 @@
 """
 train_model.py
+Melatih XGBoost dan LightGBM pada data training, lalu mengevaluasi pada tiap
+proses: Training, Validasi (CV hasil tuning), dan Testing.
+
+Urutan: preprocessing.py -> tune_model.py -> train_model.py -> app.py
+(tune_model.py opsional; tanpa itu dipakai parameter default.)
 """
 
 import json
-import os
+
 import joblib
+import numpy as np
 import pandas as pd
 from xgboost import XGBRegressor
 from lightgbm import LGBMRegressor
 
+from config import CLEAN_DATA_PATH, MODELS_DIR
 from feature_engineering import build_lag_features, split_train_test, FEATURE_COLUMNS
-from evaluate import evaluate_all
+from evaluate import evaluate_all, proporsi_hari_naik
 
 DEFAULT_XGB_PARAMS = dict(
     n_estimators=500, max_depth=4, learning_rate=0.05,
@@ -19,32 +26,52 @@ DEFAULT_XGB_PARAMS = dict(
 DEFAULT_LGBM_PARAMS = dict(
     n_estimators=500, num_leaves=15, learning_rate=0.05,
     reg_lambda=1.0, random_state=42, verbose=-1,
+    subsample_freq=1,   # supaya `subsample` (jika dipakai) benar-benar berpengaruh
+)
+
+CATATAN_SPLIT = (
+    "Pembagian kronologis 80/20 tanpa pengacakan. Pemilihan hyperparameter memakai "
+    "TimeSeriesSplit CV di dalam data training; data testing tidak dipakai untuk tuning."
 )
 
 
-def load_best_params(models_dir: str):
-    """Memuat hasil tune_model.py (parameter + skor validasi CV) jika ada."""
-    path = f"{models_dir}/best_params.json"
+def load_best_params(models_dir=MODELS_DIR):
+    """Memuat hasil tune_model.py jika ada.
+    Mengembalikan (xgb_params, lgbm_params, info_tuning). info_tuning = None
+    kalau belum pernah tuning."""
+    path = models_dir / "best_params.json"
     xgb_params, lgbm_params = dict(DEFAULT_XGB_PARAMS), dict(DEFAULT_LGBM_PARAMS)
-    xgb_cv_mae, lgbm_cv_mae = None, None
+    info = None
 
-    if os.path.exists(path):
+    if path.exists():
         with open(path) as f:
             best = json.load(f)
         xgb_params.update(best.get("XGBoost", {}).get("params", {}))
         lgbm_params.update(best.get("LightGBM", {}).get("params", {}))
-        lgbm_params["verbose"] = -1
-        xgb_cv_mae = best.get("XGBoost", {}).get("cv_mae")
-        lgbm_cv_mae = best.get("LightGBM", {}).get("cv_mae")
+        info = best
         print("Memakai parameter hasil tuning dari best_params.json")
     else:
         print("best_params.json tidak ditemukan, memakai parameter default. "
-              "Jalankan tune_model.py dulu untuk hasil validasi yang lengkap.")
+              "Jalankan tune_model.py dulu untuk memakai hasil tuning.")
 
-    return xgb_params, lgbm_params, xgb_cv_mae, lgbm_cv_mae
+    return xgb_params, lgbm_params, info
 
 
-def train_and_evaluate(data_path: str, models_dir: str = "../models"):
+def _cv_metrics(info, nama):
+    """Metrik validasi (out-of-fold) dari tune_model.py, atau None kalau belum
+    ada (belum tuning, atau best_params.json masih format lama)."""
+    if not info or nama not in info:
+        return None
+    return info[nama].get("cv_metrics")
+
+
+def _fmt(v, lebar=10, desimal=2):
+    return f"{'-':>{lebar}}" if v is None else f"{v:>{lebar}.{desimal}f}"
+
+
+def train_and_evaluate(data_path=CLEAN_DATA_PATH, models_dir=MODELS_DIR):
+    models_dir.mkdir(exist_ok=True)
+
     df = pd.read_csv(data_path, parse_dates=["Tanggal"])
     df = build_lag_features(df)
 
@@ -58,81 +85,69 @@ def train_and_evaluate(data_path: str, models_dir: str = "../models"):
           f"({test_dates.min().date()} s.d. {test_dates.max().date()})")
     print()
 
-    xgb_params, lgbm_params, xgb_cv_mae, lgbm_cv_mae = load_best_params(models_dir)
-
-    # ----- XGBoost -----
-    xgb_model = XGBRegressor(**xgb_params)
-    xgb_model.fit(X_train, y_train)
-    xgb_pred_train = xgb_model.predict(X_train)
-    xgb_pred_test = xgb_model.predict(X_test)
-    xgb_metrics = {
-        "Training": evaluate_all(y_train, xgb_pred_train),
-        "Validation_CV": {"MAE": round(xgb_cv_mae, 4) if xgb_cv_mae else None,
-                           "keterangan": "Rata-rata MAE dari 5-fold TimeSeriesSplit "
-                                         "cross-validation saat pencarian parameter "
-                                         "(tune_model.py), dihitung di dalam data "
-                                         "training -- bukan angka final."},
-        "Testing": evaluate_all(y_test, xgb_pred_test),
+    xgb_params, lgbm_params, tuning = load_best_params(models_dir)
+    models = {
+        "XGBoost": XGBRegressor(**xgb_params),
+        "LightGBM": LGBMRegressor(**lgbm_params),
     }
+    for model in models.values():
+        model.fit(X_train, y_train)
 
-    # ----- LightGBM -----
-    lgbm_model = LGBMRegressor(**lgbm_params)
-    lgbm_model.fit(X_train, y_train)
-    lgbm_pred_train = lgbm_model.predict(X_train)
-    lgbm_pred_test = lgbm_model.predict(X_test)
-    lgbm_metrics = {
-        "Training": evaluate_all(y_train, lgbm_pred_train),
-        "Validation_CV": {"MAE": round(lgbm_cv_mae, 4) if lgbm_cv_mae else None,
-                           "keterangan": "Rata-rata MAE dari 5-fold TimeSeriesSplit "
-                                         "cross-validation saat pencarian parameter "
-                                         "(tune_model.py), dihitung di dalam data "
-                                         "training -- bukan angka final."},
-        "Testing": evaluate_all(y_test, lgbm_pred_test),
-    }
+    close_train, close_test = X_train["Close"].values, X_test["Close"].values
+
+    metrics, pred_test = {}, {}
+    for nama, model in models.items():
+        pred_test[nama] = model.predict(X_test)
+        metrics[nama] = {
+            "Training": evaluate_all(y_train, model.predict(X_train), close_train),
+            "Tuning_CV": _cv_metrics(tuning, nama),
+            "Testing": evaluate_all(y_test, pred_test[nama], close_test),
+        }
 
     # ----- Simpan model -----
-    joblib.dump(xgb_model, f"{models_dir}/xgboost_model.pkl")
-    joblib.dump(lgbm_model, f"{models_dir}/lightgbm_model.pkl")
+    joblib.dump(models["XGBoost"], models_dir / "xgboost_model.pkl")
+    joblib.dump(models["LightGBM"], models_dir / "lightgbm_model.pkl")
 
     result = {
-        "metrics": {"XGBoost": xgb_metrics, "LightGBM": lgbm_metrics},
+        "metrics": metrics,
+        "base_rate_naik": proporsi_hari_naik(y_test, close_test),
         "data_split": {
             "training": {"jumlah": len(X_train), "dari": str(train_dates.min().date()), "sampai": str(train_dates.max().date())},
             "testing": {"jumlah": len(X_test), "dari": str(test_dates.min().date()), "sampai": str(test_dates.max().date())},
-            "catatan_validasi": "Validasi dilakukan lewat 5-fold TimeSeriesSplit "
-                                 "cross-validation DI DALAM data training saat "
-                                 "tuning (tune_model.py), bukan blok data terpisah -- "
-                                 "supaya seluruh rentang harga training (termasuk "
-                                 "data terbaru/tertinggi) tetap ikut dipelajari model "
-                                 "final.",
+            "catatan": CATATAN_SPLIT,
         },
+        "params": {"XGBoost": xgb_params, "LightGBM": lgbm_params},
         "history": {
             "tanggal": test_dates.dt.strftime("%Y-%m-%d").tolist(),
             "aktual": y_test.tolist(),
-            "prediksi_xgboost": xgb_pred_test.tolist(),
-            "prediksi_lightgbm": lgbm_pred_test.tolist(),
+            "prediksi_xgboost": pred_test["XGBoost"].tolist(),
+            "prediksi_lightgbm": pred_test["LightGBM"].tolist(),
         },
         "features": FEATURE_COLUMNS,
     }
 
-    with open(f"{models_dir}/metrics.json", "w") as f:
-        json.dump(result, f, indent=2)
+    with open(models_dir / "metrics.json", "w") as f:
+        json.dump(result, f, indent=2, default=lambda o: o.item() if isinstance(o, np.generic) else str(o))
 
-    print("=" * 78)
-    print(f"{'Model':<10}{'Tahap':<16}{'MAE':>10}{'RMSE':>10}{'MAPE':>10}")
-    print("-" * 78)
-    for model_name, metrics in [("XGBoost", xgb_metrics), ("LightGBM", lgbm_metrics)]:
-        m = metrics["Training"]
-        print(f"{model_name:<10}{'Training':<16}{m['MAE']:>10}{m['RMSE']:>10}{m['MAPE']:>9}%")
-        cv = metrics["Validation_CV"]["MAE"]
-        print(f"{model_name:<10}{'Validation(CV)':<16}{cv:>10}{'':>10}{'':>10}")
-        m = metrics["Testing"]
-        print(f"{model_name:<10}{'Testing':<16}{m['MAE']:>10}{m['RMSE']:>10}{m['MAPE']:>9}%")
-        print("-" * 78)
-    print("=" * 78)
+    # ----- Ringkasan di terminal -----
+    print("=" * 94)
+    print(f"{'Model':<10}{'Proses':<14}{'MAE':>10}{'RMSE':>10}{'MAPE%':>9}{'Akurasi%':>10}{'±0.5%':>9}{'Arah%':>9}")
+    print("-" * 94)
+    for nama in ("XGBoost", "LightGBM"):
+        for kunci, label in (("Training", "Training"), ("Tuning_CV", "Validasi (CV)"), ("Testing", "Testing")):
+            m = metrics[nama][kunci]
+            if m is None:
+                print(f"{nama:<10}{label:<14}{'(belum ada, jalankan tune_model.py)':>50}")
+                continue
+            print(f"{nama:<10}{label:<14}{_fmt(m['MAE'])}{_fmt(m['RMSE'])}{_fmt(m['MAPE'], 9, 4)}"
+                  f"{_fmt(m['Akurasi'], 10, 3)}{_fmt(m['Akurasi_Toleransi'], 9, 1)}{_fmt(m['Akurasi_Arah'], 9, 1)}")
+        print("-" * 94)
+    print(f"Proporsi hari naik di data testing: {result['base_rate_naik']}% "
+          f"(akurasi arah ~50% setara tebakan acak)")
+    print("=" * 94)
 
     return result
 
 
 if __name__ == "__main__":
-    train_and_evaluate("../data/usdidr_clean.csv")
+    train_and_evaluate()
