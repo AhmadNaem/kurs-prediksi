@@ -33,6 +33,13 @@
     <label>CLOSE 3 HARI LALU (Lag3)<input type="number" step="0.01" min="{{ min_kurs }}" max="{{ max_kurs }}" name="lag3" value="{{ values.get('lag3', '') }}" required></label>
   </div>
 
+  <h3>3. Target Pembanding <span class="opsional">(opsional)</span></h3>
+  <div class="grid-3">
+    <label>CLOSE BESOK (AKTUAL)<input type="number" step="0.01" min="{{ min_kurs }}" max="{{ max_kurs }}" name="target" value="{{ values.get('target', '') }}"></label>
+  </div>
+  <p class="hint">Isi kalau nilai Close besok yang sebenarnya sudah diketahui (misalnya saat menguji dengan data historis).
+    Hanya untuk dibandingkan dengan hasil prediksi, <strong>tidak ikut dihitung oleh model</strong>. Boleh dikosongkan.</p>
+
   <div class="btn-row">
     <button type="submit" class="btn-primary">PREDIKSI CLOSE BESOK</button>
     <button type="reset" class="btn-secondary">RESET</button>

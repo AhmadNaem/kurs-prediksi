@@ -25,6 +25,31 @@
   </div>
 </div>
 
+{% if banding %}
+<div class="card">
+  <h3>Perbandingan dengan Close Besok (Aktual)</h3>
+  <table class="eval-table">
+    <thead>
+      <tr><th>Model</th><th>Prediksi</th><th>Aktual</th><th>Selisih</th><th>Error (%)</th><th>Arah</th></tr>
+    </thead>
+    <tbody>
+      {% for b in banding %}
+      <tr>
+        <td>{{ b.model }}</td>
+        <td>{{ b.prediksi | fmt }}</td>
+        <td>{{ target | fmt }}</td>
+        <td>{{ '%+.2f'|format(b.selisih) | replace('.', ',') }}</td>
+        <td>{{ '%.3f'|format(b.persen) | replace('.', ',') }}%</td>
+        <td>{{ 'Benar' if b.arah_benar else 'Salah' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="hint">Selisih = prediksi - aktual. Arah dinilai terhadap Close hari ini (naik/turun).
+    Nilai aktual hanya untuk perbandingan, tidak ikut dihitung model.</p>
+</div>
+{% endif %}
+
 <div class="card">
   <h3>Grafik Pergerakan Kurs dan Prediksi</h3>
   <canvas id="chartPrediksi" height="90"></canvas>

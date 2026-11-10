@@ -34,6 +34,10 @@ FIELDS = [
     ("lag3", "Close 3 hari lalu (Lag3)"),
 ]
 
+# Kolom opsional "Close besok (aktual)". TIDAK termasuk FIELDS dan tidak pernah
+# masuk ke fitur model -- hanya dipakai untuk membandingkan hasil prediksi.
+TARGET_LABEL = "Close besok (aktual)"
+
 app = Flask(__name__)
 
 
@@ -113,6 +117,21 @@ def _parse_form(form):
     if "high" in angka and "low" in angka and angka["high"] < angka["low"]:
         errors.append("High harus lebih besar atau sama dengan Low.")
 
+    # Target pembanding (opsional): boleh kosong, tapi kalau diisi harus valid.
+    mentah["target"] = (form.get("target") or "").strip()
+    if mentah["target"] != "":
+        try:
+            v = _parse_angka(mentah["target"])
+        except ValueError:
+            errors.append(f"{TARGET_LABEL} bukan angka yang valid.")
+        else:
+            if not math.isfinite(v):
+                errors.append(f"{TARGET_LABEL} bukan angka yang valid.")
+            elif not (MIN_KURS <= v <= MAX_KURS):
+                errors.append(f"{TARGET_LABEL} di luar rentang wajar kurs USD/IDR ({MIN_KURS:,} sampai {MAX_KURS:,}).".replace(",", "."))
+            else:
+                angka["target"] = v
+
     return mentah, angka, errors
 
 
@@ -162,10 +181,30 @@ def prediksi():
             "arah": "naik" if selisih > 0 else ("turun" if selisih < 0 else "tetap"),
         }
 
+    # Perbandingan dengan target (hanya kalau diisi). Dihitung SETELAH prediksi,
+    # jadi nilai target tidak memengaruhi hasil model sama sekali.
+    target = angka.get("target")
+    banding = None
+    if target is not None:
+        def arah(a, b):
+            return (a > b) - (a < b)          # +1 naik, -1 turun, 0 tetap
+
+        banding = []
+        for nama, pred in (("XGBoost", pred_xgb), ("LightGBM", pred_lgbm)):
+            selisih = pred - target
+            banding.append({
+                "model": nama,
+                "prediksi": pred,
+                "selisih": selisih,
+                "persen": abs(selisih) / target * 100,
+                "arah_benar": arah(pred, close) == arah(target, close),
+            })
+
     # Grafik pergerakan: 3 hari lalu -> hari ini (aktual), lalu ke prediksi besok.
     grafik = {
-        "labels": ["3 hari lalu", "2 hari lalu", "Kemarin", "Hari ini", "Besok (prediksi)"],
-        "aktual": [angka["lag3"], angka["lag2"], angka["lag1"], close, None],
+        "labels": ["3 hari lalu", "2 hari lalu", "Kemarin", "Hari ini",
+                   "Besok" if target is not None else "Besok (prediksi)"],
+        "aktual": [angka["lag3"], angka["lag2"], angka["lag1"], close, target],
         "xgboost": [None, None, None, close, round(pred_xgb, 2)],
         "lightgbm": [None, None, None, close, round(pred_lgbm, 2)],
     }
@@ -176,6 +215,8 @@ def prediksi():
         close_hari_ini=close,
         xgb=ringkas(pred_xgb),
         lgbm=ringkas(pred_lgbm),
+        banding=banding,
+        target=target,
         grafik=grafik,
     )
 
