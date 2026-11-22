@@ -1,24 +1,23 @@
 {% extends "base.html" %}
-{% block title %}Hasil Prediksi - KursPrediksi{% endblock %}
 {% block content %}
 <h1>Hasil Prediksi Kurs USD/IDR</h1>
-<p class="subtitle">Berdasarkan Data Inputan Sebelumnya — Prediksi Untuk Hari Berikutnya</p>
+<p class="subtitle">Berdasarkan Data Inputan Manual — Prediksi Untuk Hari Berikutnya</p>
 
 <div class="grid-3">
   <div class="stat-card">
     <span class="stat-label">DATA AKTUAL HARI INI</span>
-    <span class="stat-value">{{ close_hari_ini | fmt }}</span>
+    <span class="stat-value">Rp {{ close_hari_ini | fmt }}</span>
   </div>
   <div class="stat-card">
     <span class="stat-label">PREDIKSI XGBOOST</span>
-    <span class="stat-value">{{ xgb.nilai | fmt }}</span>
+    <span class="stat-value">Rp {{ xgb.nilai | fmt }}</span>
     <span class="stat-sub {{ 'naik' if xgb.arah == 'naik' else ('turun' if xgb.arah == 'turun' else '') }}">
       {{ '%+.2f'|format(xgb.selisih) | replace('.', ',') }} ({{ '%+.3f'|format(xgb.persen) | replace('.', ',') }}%), {{ xgb.arah }}
     </span>
   </div>
   <div class="stat-card">
     <span class="stat-label">PREDIKSI LIGHTGBM</span>
-    <span class="stat-value">{{ lgbm.nilai | fmt }}</span>
+    <span class="stat-value">Rp {{ lgbm.nilai | fmt }}</span>
     <span class="stat-sub {{ 'naik' if lgbm.arah == 'naik' else ('turun' if lgbm.arah == 'turun' else '') }}">
       {{ '%+.2f'|format(lgbm.selisih) | replace('.', ',') }} ({{ '%+.3f'|format(lgbm.persen) | replace('.', ',') }}%), {{ lgbm.arah }}
     </span>
@@ -26,7 +25,7 @@
 </div>
 
 {% if banding %}
-<div class="card">
+<div class="card" style="margin-top: 24px;">
   <h3>Perbandingan dengan Close Besok (Aktual)</h3>
   <table class="eval-table">
     <thead>
@@ -36,8 +35,8 @@
       {% for b in banding %}
       <tr>
         <td>{{ b.model }}</td>
-        <td>{{ b.prediksi | fmt }}</td>
-        <td>{{ target | fmt }}</td>
+        <td>Rp {{ b.prediksi | fmt }}</td>
+        <td>Rp {{ target | fmt }}</td>
         <td>{{ '%+.2f'|format(b.selisih) | replace('.', ',') }}</td>
         <td>{{ '%.3f'|format(b.persen) | replace('.', ',') }}%</td>
         <td>{{ 'Benar' if b.arah_benar else 'Salah' }}</td>
@@ -45,40 +44,33 @@
       {% endfor %}
     </tbody>
   </table>
-  <p class="hint">Selisih = prediksi - aktual. Arah dinilai terhadap Close hari ini (naik/turun).
-    Nilai aktual hanya untuk perbandingan, tidak ikut dihitung model.</p>
 </div>
 {% endif %}
 
-<div class="card">
+<div class="card" style="margin-top: 24px;">
   <h3>Grafik Pergerakan Kurs dan Prediksi</h3>
   <canvas id="chartPrediksi" height="90"></canvas>
 </div>
 
-<p class="note">
-  Prediksi ini hanya berdasarkan data harga historis. Untuk melihat seberapa akurat
-  kedua model pada data uji, buka halaman
-  <a href="/perbandingan">Perbandingan Model</a>.
-</p>
+<div id="grafik-data" data-grafik='{{ grafik | tojson }}' style="display:none;"></div>
 
 <script>
-const grafik = {{ grafik | tojson }};
-Chart.defaults.color = '#9ba2c7';
-Chart.defaults.borderColor = '#232a4d';
+const grafik = JSON.parse(document.getElementById('grafik-data').dataset.grafik);
+Chart.defaults.color = '#64748b';
+Chart.defaults.borderColor = '#e2e8f0';
 new Chart(document.getElementById('chartPrediksi'), {
   type: 'line',
   data: {
     labels: grafik.labels,
     datasets: [
-      {label: 'Aktual', data: grafik.aktual, borderColor: '#e6e8f0', backgroundColor: '#e6e8f0', borderWidth: 2, pointRadius: 4},
-      {label: 'Prediksi XGBoost', data: grafik.xgboost, borderColor: '#4da3ff', backgroundColor: '#4da3ff', borderWidth: 2, borderDash: [6, 4], pointRadius: 5},
-      {label: 'Prediksi LightGBM', data: grafik.lightgbm, borderColor: '#ff9f43', backgroundColor: '#ff9f43', borderWidth: 2, borderDash: [6, 4], pointRadius: 5},
+      {label: 'Aktual / Target', data: grafik.aktual, borderColor: '#0f172a', backgroundColor: '#0f172a', borderWidth: 2, pointRadius: 4},
+      {label: 'Prediksi XGBoost', data: grafik.xgboost, borderColor: '#3b82f6', backgroundColor: '#3b82f6', borderWidth: 2, borderDash: [6, 4], pointRadius: 5},
+      {label: 'Prediksi LightGBM', data: grafik.lightgbm, borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: 2, borderDash: [6, 4], pointRadius: 5},
     ]
   },
   options: {
     interaction: {mode: 'index', intersect: false},
-    plugins: {legend: {labels: {color: '#e6e8f0'}}},
-    scales: {y: {title: {display: true, text: 'Kurs USD/IDR'}}}
+    scales: {y: {title: {display: true, text: 'Kurs USD/IDR (Rp)'}}}
   }
 });
 </script>

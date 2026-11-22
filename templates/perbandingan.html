@@ -1,85 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Perbandingan Model - KursPrediksi{% endblock %}
-
-{% macro pct(v, d=1) -%}{%- if v is none -%}-{%- else -%}{{ v | fmt(d) }}%{%- endif -%}{%- endmacro %}
-
 {% block content %}
 <h1>Perbandingan Model XGBoost &amp; LightGBM</h1>
-<p class="subtitle">Evaluasi performa berdasarkan pengujian pada data historis kurs USD/IDR 2002–2025</p>
-
-{% if model_error %}
-<div class="alert alert-warn" role="alert">{{ model_error }}</div>
-{% else %}
-
-{% if data_split %}
-<p class="note">
-  Data training: {{ data_split.training.jumlah | fmt(0) }} hari ({{ data_split.training.dari }} sampai {{ data_split.training.sampai }}).
-  Data testing: {{ data_split.testing.jumlah | fmt(0) }} hari ({{ data_split.testing.dari }} sampai {{ data_split.testing.sampai }}).
-  Kartu ringkasan dan grafik di bawah memakai data testing.
-</p>
-{% endif %}
-
-<div class="grid-3">
-  {% for k in kartu %}
-  <div class="stat-card">
-    <span class="stat-label">{{ k.label }}</span>
-    <ul class="stat-list">
-      <li class="{{ 'best' if k.terbaik == 'XGBoost' else '' }}"><span>XGBoost</span><strong>{{ k.nilai.XGBoost | fmt }}</strong></li>
-      <li class="{{ 'best' if k.terbaik == 'LightGBM' else '' }}"><span>LightGBM</span><strong>{{ k.nilai.LightGBM | fmt }}</strong></li>
-    </ul>
-  </div>
-  {% endfor %}
-</div>
-
+{% if metrics %}
 <div class="card">
-  <h3>Tabel Evaluasi Model</h3>
-  <div class="table-wrap">
-  <table class="eval-table">
-    <thead>
-      <tr>
-        <th>Model</th><th>Proses</th><th>MAE</th><th>RMSE</th><th>MAPE</th>
-        <th>Akurasi</th><th>Akurasi dalam ±0,5%</th><th>Akurasi arah</th><th>Keterangan</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for r in baris %}
-      <tr>
-        {% if r.awal %}<td rowspan="{{ r.span }}"><strong>{{ r.model }}</strong></td>{% endif %}
-        <td>{{ r.proses }}</td>
-        <td>{{ r.m.MAE | fmt }}</td>
-        <td>{{ r.m.RMSE | fmt }}</td>
-        <td>{{ pct(r.m.MAPE, 2) }}</td>
-        <td>{{ pct(r.m.Akurasi, 2) }}</td>
-        <td>{{ pct(r.m.Akurasi_Toleransi, 1) }}</td>
-        <td>{{ pct(r.m.Akurasi_Arah, 1) }}</td>
-        <td class="ket">
-          {{ r.keterangan }}
-          {% if r.terbaik %}<br><span class="badge badge-ok">MAE testing terendah</span>{% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  <div class="legend-note">
-    <p><strong>Akurasi</strong> = 100% dikurangi MAPE. Karena kurs bergerak kecil dari hari ke hari, nilainya hampir selalu di atas 98%, sehingga selisih antar model terlihat tipis.</p>
-    <p><strong>Akurasi dalam ±0,5%</strong> = persentase prediksi yang meleset tidak lebih dari 0,5% dari kurs aktual.</p>
-    <p><strong>Akurasi arah</strong> = persentase prediksi naik atau turun yang benar dibanding Close hari ini.
-    {% if base_rate is not none %}Pada data testing kurs naik di {{ base_rate | fmt(1) }}% hari, jadi akurasi arah di sekitar 50% setara tebakan acak.{% endif %}</p>
-    <p><strong>Validasi (CV)</strong> = hasil prediksi out-of-fold saat tuning: tiap fold diuji oleh model yang dilatih pada data sebelumnya, lalu semua fold digabung. Baris ini hanya muncul kalau <code>tune_model.py</code> sudah dijalankan.</p>
-    <p>Selisih besar antara Training dan Testing berarti model bagus pada data yang pernah dilihat tetapi turun pada data baru.</p>
-  </div>
-</div>
-
-<div class="card">
-  <h3>Grafik Perbandingan</h3>
+  <h3>Grafik Perbandingan Data Uji (80/20)</h3>
   <canvas id="chartPerbandingan" height="90"></canvas>
 </div>
-
 <script>
-const historyData = {{ history | tojson }};
-Chart.defaults.color = '#9ba2c7';
-Chart.defaults.borderColor = '#232a4d';
+const historyData = {{ metrics.history | tojson }};
 new Chart(document.getElementById('chartPerbandingan'), {
   type: 'line',
   data: {
@@ -90,16 +18,10 @@ new Chart(document.getElementById('chartPerbandingan'), {
       {label: 'LightGBM', data: historyData.prediksi_lightgbm, borderColor: '#ff9f43', borderWidth: 1.5, pointRadius: 0},
     ]
   },
-  options: {
-    animation: false,
-    interaction: {mode: 'index', intersect: false},
-    plugins: {legend: {labels: {color: '#e6e8f0'}}},
-    scales: {
-      x: {ticks: {maxTicksLimit: 10}},
-      y: {title: {display: true, text: 'Kurs USD/IDR'}}
-    }
-  }
+  options: { animation: false, scales: {x: {ticks: {maxTicksLimit: 10}}} }
 });
 </script>
+{% else %}
+<p>Belum ada data. Silakan lakukan Training.</p>
 {% endif %}
 {% endblock %}

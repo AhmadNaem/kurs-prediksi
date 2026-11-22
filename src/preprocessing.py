@@ -1,31 +1,5 @@
 """
 preprocessing.py
-Tahap Pre-Processing Data.
-
-Langkah sesuai Proposal BAB III.E.1:
-1. Pengecekan missing value
-2. Penyesuaian format tanggal
-3. Pengurutan data berdasarkan waktu
-4. Pemilihan variabel (Tanggal, Open, High, Low, Close)
-
-Langkah TAMBAHAN (tidak ada di proposal -- perlu dijelaskan di Bab III/metodologi),
-dibuat karena dataset Yahoo Finance mengandung angka rusak:
-5. Perbaikan angka yang rusak/tidak masuk akal
-6. Deteksi & interpolasi nilai placeholder yang berulang
-
-Konsistensi OHLC (High >= Low, Close/Open di antara Low-High) TIDAK diperbaiki
-otomatis; hanya dilaporkan lewat laporan_konsistensi_ohlc(), karena data FX
-Yahoo memang sering tidak konsisten antar kolom dan menghapusnya akan mengubah data.
-
-Catatan: interpolasi (langkah 6) dan rolling median center=True memakai nilai
-tetangga di sisi masa depan. Efeknya terbatas pada baris yang diperbaiki, tapi
-sebaiknya disebut sebagai keterbatasan.
-
-CATATAN PENTING SOAL MIN_KURS/MAX_KURS:
-Rentang ini dipakai untuk menentukan apakah sebuah angka "masuk akal"
-sebagai kurs USD/IDR. Kalau di masa depan kurs asli bergerak jauh di luar
-rentang ini, rentang ini WAJIB dilebarkan dulu secara manual sebelum
-menjalankan ulang script ini pada data yang baru.
 """
 
 import pandas as pd

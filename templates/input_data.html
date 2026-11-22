@@ -1,48 +1,34 @@
 {% extends "base.html" %}
-{% block title %}Input Data - KursPrediksi{% endblock %}
 {% block content %}
-<h1>Prediksi Kurs USD/IDR</h1>
-<p class="subtitle">Masukkan data Kurs hari ini untuk mendapatkan prediksi close besok menggunakan XGBoost &amp; LightGBM</p>
+<h1>Form Prediksi Data Baru</h1>
+<p class="subtitle">Masukkan data terkini secara manual untuk memprediksi Close besok (data belum ada di dataset).</p>
 
-{% if model_error %}
-<div class="alert alert-warn" role="alert">{{ model_error }}</div>
-{% endif %}
+{% if model_error %}<div class="alert alert-warn">{{ model_error }}</div>{% endif %}
 
-{% if errors %}
-<div class="alert alert-error" role="alert">
-  <strong>Data belum bisa diprediksi:</strong>
-  <ul>
-    {% for e in errors %}<li>{{ e }}</li>{% endfor %}
-  </ul>
-</div>
-{% endif %}
-
-<form action="/prediksi" method="POST" class="card">
+<form action="/" method="POST" class="card">
   <h3>1. Data Harga Hari Ini</h3>
   <div class="grid-4">
-    <label>OPEN<input type="number" step="0.01" min="{{ min_kurs }}" max="{{ max_kurs }}" name="open" value="{{ values.get('open', '') }}" required></label>
-    <label>HIGH<input type="number" step="0.01" min="{{ min_kurs }}" max="{{ max_kurs }}" name="high" value="{{ values.get('high', '') }}" required></label>
-    <label>LOW<input type="number" step="0.01" min="{{ min_kurs }}" max="{{ max_kurs }}" name="low" value="{{ values.get('low', '') }}" required></label>
-    <label>CLOSE<input type="number" step="0.01" min="{{ min_kurs }}" max="{{ max_kurs }}" name="close" value="{{ values.get('close', '') }}" required></label>
+    <label>OPEN<input type="number" step="any" name="open" required></label>
+    <label>HIGH<input type="number" step="any" name="high" required></label>
+    <label>LOW<input type="number" step="any" name="low" required></label>
+    <label>CLOSE<input type="number" step="any" name="close" required></label>
   </div>
 
-  <h3>2. Close 3 Hari Sebelumnya</h3>
-  <div class="grid-3">
-    <label>CLOSE KEMARIN (Lag1)<input type="number" step="0.01" min="{{ min_kurs }}" max="{{ max_kurs }}" name="lag1" value="{{ values.get('lag1', '') }}" required></label>
-    <label>CLOSE 2 HARI LALU (Lag2)<input type="number" step="0.01" min="{{ min_kurs }}" max="{{ max_kurs }}" name="lag2" value="{{ values.get('lag2', '') }}" required></label>
-    <label>CLOSE 3 HARI LALU (Lag3)<input type="number" step="0.01" min="{{ min_kurs }}" max="{{ max_kurs }}" name="lag3" value="{{ values.get('lag3', '') }}" required></label>
+  <h3>2. Close {{ n_lags }} Hari Sebelumnya</h3>
+  <div class="grid-4">
+    {% for i in range(1, n_lags + 1) %}
+    <label>CLOSE LAG {{ i }}<input type="number" step="any" name="lag{{ i }}" required></label>
+    {% endfor %}
   </div>
 
-  <h3>3. Target Pembanding <span class="opsional">(opsional)</span></h3>
-  <div class="grid-3">
-    <label>CLOSE BESOK (AKTUAL)<input type="number" step="0.01" min="{{ min_kurs }}" max="{{ max_kurs }}" name="target" value="{{ values.get('target', '') }}"></label>
+  <h3>3. Target Pembanding <span style="font-weight: 400; font-size: 14px; color: #64748b;">(Opsional)</span></h3>
+  <div class="grid-4">
+    <label>CLOSE BESOK (AKTUAL)<input type="number" step="any" name="target" placeholder="Isi jika tahu harga besoknya"></label>
   </div>
-  <p class="hint">Isi kalau nilai Close besok yang sebenarnya sudah diketahui (misalnya saat menguji dengan data historis).
-    Hanya untuk dibandingkan dengan hasil prediksi, <strong>tidak ikut dihitung oleh model</strong>. Boleh dikosongkan.</p>
+  <p class="hint" style="margin-top: -10px; margin-bottom: 20px;">Hanya untuk menghitung persentase error. Tidak mempengaruhi hasil prediksi.</p>
 
   <div class="btn-row">
     <button type="submit" class="btn-primary">PREDIKSI CLOSE BESOK</button>
-    <button type="reset" class="btn-secondary">RESET</button>
   </div>
 </form>
 {% endblock %}

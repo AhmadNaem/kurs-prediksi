@@ -10,11 +10,17 @@
   <nav class="navbar">
     <div class="brand">Kurs<span>Prediksi</span></div>
     <div class="nav-links">
-      <a href="/" class="{{ 'active' if active=='input' else '' }}">Input Data</a>
-      <a href="/perbandingan" class="{{ 'active' if active=='perbandingan' else '' }}">Perbandingan Model</a>
+      <a href="/training" class="{{ 'active' if active=='training' else '' }}">Training (80%)</a>
+      <a href="/testing" class="{{ 'active' if active=='testing' else '' }}">Testing (20%)</a>
+      <a href="/" class="{{ 'active' if active=='input' else '' }}">Prediksi Data Baru</a>
     </div>
   </nav>
   <main class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ 'error' if category=='error' else 'warn' }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
     {% block content %}{% endblock %}
   </main>
 </body>

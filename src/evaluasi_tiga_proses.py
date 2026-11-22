@@ -1,34 +1,6 @@
 """
 evaluasi_tiga_proses.py
-=======================
-Menghitung MAE, RMSE, MAPE dan tiga ukuran akurasi untuk XGBoost dan LightGBM
-pada tiga proses:
 
-  a. Training         : model dilatih di 80% data pertama, diuji di data yang sama (in-sample)
-  b. Validasi (CV)    : TimeSeriesSplit di dalam data training; prediksi semua fold
-                        digabung, lalu metrik dihitung SEKALI (out-of-fold)
-  c. Testing          : model dari (a) diuji di 20% data terbaru yang tidak dipakai tuning
-
-Tiga ukuran akurasi (semuanya lewat evaluate_all):
-  Akurasi            = 100% - MAPE
-  Akurasi +-0,5%     = % prediksi yang meleset <= 0,5% dari nilai aktual
-  Akurasi arah       = % prediksi naik/turun yang benar dibanding Close hari ini
-                       (hari kurs flat diabaikan)
-
-Pemakaian
----------
-  python evaluasi_tiga_proses.py                       # tuning 50 iterasi
-  python evaluasi_tiga_proses.py --n-iter 10           # tuning lebih singkat
-  python evaluasi_tiga_proses.py --no-tune             # parameter default, tanpa tuning
-  python evaluasi_tiga_proses.py --data usdidr_clean.csv --out hasil.csv
-
-Google Colab
-------------
-  1. Upload usdidr_clean.csv dan file ini lewat panel Files.
-  2. !python evaluasi_tiga_proses.py --data usdidr_clean.csv
-     (xgboost, lightgbm, scikit-learn, pandas sudah tersedia di Colab.)
-
-Kolom data yang dibutuhkan: Tanggal, Open, High, Low, Close (urut waktu).
 """
 
 import argparse
