@@ -4,7 +4,6 @@ import numpy as np
 import pandas as pd
 from xgboost import XGBRegressor
 from lightgbm import LGBMRegressor
-from sklearn.preprocessing import MinMaxScaler
 from config import DATA_DIR, MODELS_DIR, N_LAGS
 from evaluate import evaluate_all
 
@@ -54,23 +53,9 @@ def train_final():
             "Testing": evaluate_all(y_test_rupiah, pred_rupiah, close_test_rupiah),
         }
         
+    # Simpan model 80% untuk Web
     joblib.dump(models["XGBoost"], MODELS_DIR / "xgboost_model.pkl")
     joblib.dump(models["LightGBM"], MODELS_DIR / "lightgbm_model.pkl")
-
-    # --- WEB 100% DATA ---
-    df_raw = pd.read_csv(DATA_DIR / "data_raw_full.csv").sort_values("Tanggal")
-    scaler_x_full = MinMaxScaler()
-    scaler_y_full = MinMaxScaler()
-    X_all_scaled = scaler_x_full.fit_transform(df_raw[fitur])
-    y_all_scaled = scaler_y_full.fit_transform(df_raw[["Target"]])
-    
-    joblib.dump(scaler_x_full, MODELS_DIR / "scaler_full.pkl")
-    joblib.dump(scaler_y_full, MODELS_DIR / "scaler_y_full.pkl")
-
-    web_models = {"XGBoost": XGBRegressor(**xgb_p), "LightGBM": LGBMRegressor(**lgbm_p)}
-    for model in web_models.values(): model.fit(X_all_scaled, y_all_scaled.ravel())
-    joblib.dump(web_models["XGBoost"], MODELS_DIR / "xgboost_model_full.pkl")
-    joblib.dump(web_models["LightGBM"], MODELS_DIR / "lightgbm_model_full.pkl")
 
     result = {
         "metrics": metrics, "features": fitur, "n_lags": N_LAGS,
@@ -81,7 +66,7 @@ def train_final():
     }
     with open(MODELS_DIR / "metrics.json", "w") as f:
         json.dump(result, f, indent=2, default=lambda o: o.item() if isinstance(o, np.generic) else str(o))
-    print("Training final selesai.")
+    print("Training final selesai. Model 80% disimpan untuk Web.")
 
 if __name__ == "__main__":
     train_final()

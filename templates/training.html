@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Upload Data Training (80%)</h1>
-<p class="subtitle">Unggah file CSV atau Excel historis. Sistem akan menggunakan 80% data teratas untuk melatih model.</p>
+<p class="subtitle">Unggah file CSV atau Excel historis. Sistem akan melatih model menggunakan 80% data teratas.</p>
 
 {% if model_error %}<div class="alert alert-warn">{{ model_error }}</div>{% endif %}
 
@@ -15,58 +15,29 @@
 
 {% if metrics %}
 <div class="card">
-    <h3>Evaluasi Hasil Latihan (Data Uji Internal)</h3>
+    <h3>Evaluasi Hasil Latihan (Data Training 80%)</h3>
     <p class="hint" style="margin-bottom: 20px;">
-        Setelah model dilatih dengan 80% data, sistem otomatis mengujinya pada 20% data sisa untuk melihat performa aslinya.
+        Tabel di bawah ini adalah performa model saat dilatih dengan 80% data (In-Sample). Untuk melihat hasil ujian aslinya pada 20% data sisa, silakan buka menu <strong>Testing (20%)</strong>.
     </p>
-    <table class="eval-table" style="margin-bottom: 24px;">
+    <table class="eval-table">
         <thead>
-            <tr><th>Model</th><th>Proses</th><th>MAE (Rp)</th><th>RMSE</th><th>MAPE (%)</th><th>Akurasi Arah</th></tr>
+            <tr><th>Model</th><th>MAE (Rp)</th><th>RMSE</th><th>MAPE (%)</th><th>Akurasi Arah</th></tr>
         </thead>
         <tbody>
             {% for model, data in metrics.metrics.items() %}
-                {% for proses, m in data.items() %}
-                    {% if m %}
-                    <tr>
-                        <td>{{ model }}</td>
-                        <td>{{ proses }}</td>
-                        <td>{{ m.MAE | fmt }}</td>
-                        <td>{{ m.RMSE | fmt }}</td>
-                        <td>{{ m.MAPE | fmt(4) }}%</td>
-                        <td>{{ m.Akurasi_Arah | fmt(1) if m.Akurasi_Arah else '-' }}%</td>
-                    </tr>
-                    {% endif %}
-                {% endfor %}
+                {% set m = data.Training %}
+                {% if m %}
+                <tr>
+                    <td>{{ model }}</td>
+                    <td>{{ m.MAE | fmt }}</td>
+                    <td>{{ m.RMSE | fmt }}</td>
+                    <td>{{ m.MAPE | fmt(4) }}%</td>
+                    <td>{{ m.Akurasi_Arah | fmt(1) if m.Akurasi_Arah else '-' }}%</td>
+                </tr>
+                {% endif %}
             {% endfor %}
         </tbody>
     </table>
-    
-    <h3>Grafik Evaluasi (Data Uji Internal 20%)</h3>
-    <canvas id="chartTraining" height="90"></canvas>
 </div>
-
-<div id="training-data" data-history='{{ metrics.history | tojson }}' style="display:none;"></div>
-
-<script>
-const historyTrain = JSON.parse(document.getElementById('training-data').dataset.history);
-Chart.defaults.color = '#64748b';
-Chart.defaults.borderColor = '#e2e8f0';
-new Chart(document.getElementById('chartTraining'), {
-  type: 'line',
-  data: {
-    labels: historyTrain.tanggal,
-    datasets: [
-      {label: 'Aktual', data: historyTrain.aktual, borderColor: '#0f172a', borderWidth: 1.5, pointRadius: 0},
-      {label: 'XGBoost', data: historyTrain.prediksi_xgboost, borderColor: '#3b82f6', borderWidth: 1.5, pointRadius: 0},
-      {label: 'LightGBM', data: historyTrain.prediksi_lightgbm, borderColor: '#f59e0b', borderWidth: 1.5, pointRadius: 0},
-    ]
-  },
-  options: { 
-    animation: false,
-    interaction: {mode: 'index', intersect: false},
-    scales: { x: {ticks: {maxTicksLimit: 10}}, y: {title: {display: true, text: 'Kurs (Rp)'}} }
-  }
-});
-</script>
 {% endif %}
 {% endblock %}

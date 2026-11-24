@@ -29,12 +29,7 @@ def load_raw_data(path: str, sep=None) -> pd.DataFrame:
 
 
 def _reconstruct_corrupted_number(raw_value, reference):
-    """Memperbaiki angka yang rusak dengan mencoba semua kemungkinan posisi
-    titik desimal dari sisa digit yang ada, lalu memilih kandidat yang
-    (a) berada dalam rentang wajar kurs (MIN_KURS-MAX_KURS), dan
-    (b) paling dekat dengan nilai referensi. Kalau tidak ada kandidat yang
-    masuk rentang, fallback ke kandidat manapun yang paling dekat referensi.
-    """
+   
     digits = raw_value.replace(".", "").replace(",", "")
     best_val, best_diff = None, None
     best_fallback, best_fallback_diff = None, None

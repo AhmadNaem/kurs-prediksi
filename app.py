@@ -22,16 +22,17 @@ app.config['UPLOAD_FOLDER'] = 'uploads'
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
 def _load_artifacts():
-    wajib = ["xgboost_model_full.pkl", "lightgbm_model_full.pkl", "metrics.json", "scaler_full.pkl", "scaler_y_full.pkl"]
+    # Menggunakan Model 80% (Opsi 1)
+    wajib = ["xgboost_model.pkl", "lightgbm_model.pkl", "metrics.json", "scaler.pkl", "scaler_y.pkl"]
     if any(not (MODELS_DIR / n).exists() for n in wajib):
         return None, "Model belum ada. Silakan lakukan Training di menu Web terlebih dahulu."
     try:
         with open(MODELS_DIR / "metrics.json") as f: metrics = json.load(f)
         art = {
-            "xgb": joblib.load(MODELS_DIR / "xgboost_model_full.pkl"),
-            "lgbm": joblib.load(MODELS_DIR / "lightgbm_model_full.pkl"),
-            "scaler_x": joblib.load(MODELS_DIR / "scaler_full.pkl"),
-            "scaler_y": joblib.load(MODELS_DIR / "scaler_y_full.pkl"),
+            "xgb": joblib.load(MODELS_DIR / "xgboost_model.pkl"),
+            "lgbm": joblib.load(MODELS_DIR / "lightgbm_model.pkl"),
+            "scaler_x": joblib.load(MODELS_DIR / "scaler.pkl"),
+            "scaler_y": joblib.load(MODELS_DIR / "scaler_y.pkl"),
             "metrics": metrics,
         }
         return art, None
@@ -44,6 +45,44 @@ ARTIFACTS, MODEL_ERROR = _load_artifacts()
 def fmt(value, desimal=2):
     if value is None: return "-"
     return f"{value:,.{desimal}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+# --- FUNGSI MULTI-STEP FORECASTING (5 HARI) ---
+def prediksi_multistep(model, scaler_x, scaler_y, data, n_steps, n_lags):
+    current_data = data.copy()
+    hasil = []
+    
+    # Scaler selalu dibuat untuk 7 Lag di siapkan_data.py
+    fitur_scaler = ["Open", "High", "Low", "Close"] + [f"Lag{i}" for i in range(1, 8)]
+    # Model hanya dilatih dengan n_lags (misal 3)
+    fitur_model = ["Open", "High", "Low", "Close"] + [f"Lag{i}" for i in range(1, n_lags + 1)]
+    
+    for _ in range(n_steps):
+        # Lengkapi data dengan dummy 0 untuk Lag yang tidak dipakai model (misal Lag4-7)
+        row_data = {f: 0.0 for f in fitur_scaler}
+        for f in fitur_model:
+            row_data[f] = current_data[f]
+            
+        X_new_full = pd.DataFrame([row_data])[fitur_scaler]
+        X_scaled_full = scaler_x.transform(X_new_full)
+        
+        # Ambil kembali hanya fitur yang dipakai model
+        X_model = pd.DataFrame(X_scaled_full, columns=fitur_scaler)[fitur_model]
+        
+        pred_sc = model.predict(X_model)
+        pred_rupiah = float(scaler_y.inverse_transform(pred_sc.reshape(-1, 1))[0][0])
+        hasil.append(pred_rupiah)
+        
+        # Update fitur untuk langkah berikutnya
+        for i in range(n_lags, 1, -1):
+            current_data[f"Lag{i}"] = current_data[f"Lag{i-1}"]
+        current_data["Lag1"] = current_data["Close"]
+        
+        current_data["Close"] = pred_rupiah
+        current_data["Open"] = pred_rupiah
+        current_data["High"] = pred_rupiah
+        current_data["Low"] = pred_rupiah
+        
+    return hasil
 
 # --- MENU 1: FORM PREDIKSI ---
 @app.route("/", methods=["GET", "POST"])
@@ -67,14 +106,13 @@ def input_data():
             if target_str and target_str.strip() != "":
                 target = float(target_str.replace(',', '.'))
             
-            X_new = pd.DataFrame([[angka[f] for f in fitur]], columns=fitur)
-            X_new_scaled = ARTIFACTS["scaler_x"].transform(X_new)
+            # PREDIKSI 5 HARI
+            n_steps = 5
+            pred_xgb_list = prediksi_multistep(ARTIFACTS["xgb"], ARTIFACTS["scaler_x"], ARTIFACTS["scaler_y"], angka, n_steps, n_lags)
+            pred_lgbm_list = prediksi_multistep(ARTIFACTS["lgbm"], ARTIFACTS["scaler_x"], ARTIFACTS["scaler_y"], angka, n_steps, n_lags)
             
-            pred_xgb_sc = ARTIFACTS["xgb"].predict(X_new_scaled)
-            pred_lgbm_sc = ARTIFACTS["lgbm"].predict(X_new_scaled)
-            
-            pred_xgb = float(ARTIFACTS["scaler_y"].inverse_transform(pred_xgb_sc.reshape(-1, 1))[0][0])
-            pred_lgbm = float(ARTIFACTS["scaler_y"].inverse_transform(pred_lgbm_sc.reshape(-1, 1))[0][0])
+            pred_xgb = pred_xgb_list[0]
+            pred_lgbm = pred_lgbm_list[0]
             
             close = angka["Close"]
             def ringkas(pred):
@@ -95,16 +133,27 @@ def input_data():
                         "persen": persen, "arah_benar": arah_benar
                     })
 
+            labels = [f"Lag{i}" for i in range(n_lags, 0, -1)] + ["Hari ini"] + [f"H+{i}" for i in range(1, n_steps + 1)]
+            aktual_grafik = [angka[f"Lag{i}"] for i in range(n_lags, 0, -1)] + [close]
+            
+            if target is not None:
+                aktual_grafik.append(target)
+            else:
+                aktual_grafik.append(None)
+            for _ in range(1, n_steps):
+                aktual_grafik.append(None)
+
             grafik = {
-                "labels": [f"Lag{i}" for i in range(n_lags, 0, -1)] + ["Hari ini", "Besok (Prediksi)"],
-                "aktual": [angka[f"Lag{i}"] for i in range(n_lags, 0, -1)] + [close, target],
-                "xgboost": [None]*n_lags + [close, round(pred_xgb, 2)],
-                "lightgbm": [None]*n_lags + [close, round(pred_lgbm, 2)],
+                "labels": labels,
+                "aktual": aktual_grafik,
+                "xgboost": [None]*n_lags + [close] + pred_xgb_list,
+                "lightgbm": [None]*n_lags + [close] + pred_lgbm_list,
             }
             
             return render_template("prediksi.html", active="input", close_hari_ini=close,
                                    xgb=ringkas(pred_xgb), lgbm=ringkas(pred_lgbm), 
-                                   banding=banding, target=target, grafik=grafik)
+                                   banding=banding, target=target, grafik=grafik,
+                                   pred_xgb_list=pred_xgb_list, pred_lgbm_list=pred_lgbm_list)
         except Exception as e:
             flash(str(e), "error")
             return redirect(url_for('input_data'))
@@ -172,21 +221,39 @@ def testing():
             
             n_lags = ARTIFACTS["metrics"].get("n_lags", 3)
             fitur = ARTIFACTS["metrics"]["features"]
-            for i in range(1, n_lags + 1):
-                df[f"Lag{i}"] = df["Close"].shift(i)
-            df["Target"] = df["Close"].shift(-1)
+            
+            # === PERBAIKAN: CEK DULU, JANGAN ASAL BUAT ===
+            lag_cols = [f"Lag{i}" for i in range(1, n_lags + 1)]
+            if not all(col in df.columns for col in lag_cols):
+                for i in range(1, n_lags + 1):
+                    df[f"Lag{i}"] = df["Close"].shift(i)
+            
+            if "Target" not in df.columns:
+                df["Target"] = df["Close"].shift(-1)
+                
             df = df.dropna().reset_index(drop=True)
             
             X_test = df[fitur]
-            y_test = df["Target"]
             
-            if df["Close"].mean() < 100:
-                X_test = pd.DataFrame(ARTIFACTS["scaler_x"].inverse_transform(X_test), columns=X_test.columns)
-                y_test = ARTIFACTS["scaler_y"].inverse_transform(y_test.values.reshape(-1, 1)).flatten()
+            # Deteksi jika yang di-upload adalah data_testing.csv (sudah ada Target_Aktual)
+            if "Target_Aktual" in df.columns:
+                y_test = df["Target_Aktual"]
+                if df["Close"].mean() < 100: 
+                    # Ambil kolom yang dipakai model saja
+                    X_test_scaled = df[[f for f in fitur if f not in ["Open", "High", "Low", "Close"]]].values # Simplified fallback
+                    # Sebenarnya data_testing.csv dari siapkan_data.py sudah di-scale untuk kolom yang dipakai
+                    X_test_scaled = X_test.values 
+                else:
+                    X_test_scaled = ARTIFACTS["scaler_x"].transform(X_test)
             else:
-                y_test = y_test.values
+                y_test = df["Target"]
+                if df["Close"].mean() < 100:
+                    X_test = pd.DataFrame(ARTIFACTS["scaler_x"].inverse_transform(X_test), columns=X_test.columns)
+                    y_test = ARTIFACTS["scaler_y"].inverse_transform(y_test.values.reshape(-1, 1)).flatten()
+                else:
+                    y_test = y_test.values
+                X_test_scaled = ARTIFACTS["scaler_x"].transform(X_test)
             
-            X_test_scaled = ARTIFACTS["scaler_x"].transform(X_test)
             pred_xgb_sc = ARTIFACTS["xgb"].predict(X_test_scaled)
             pred_lgbm_sc = ARTIFACTS["lgbm"].predict(X_test_scaled)
             
