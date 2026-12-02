@@ -17,11 +17,11 @@
 <div class="card">
     <h3>Evaluasi Hasil Latihan (Data Training 80%)</h3>
     <p class="hint" style="margin-bottom: 20px;">
-        Tabel di bawah ini adalah performa model saat dilatih dengan 80% data (In-Sample). Untuk melihat hasil ujian aslinya pada 20% data sisa, silakan buka menu <strong>Testing (20%)</strong>.
+        Tabel di bawah ini adalah performa model saat dilatih dengan 80% data (In-Sample).
     </p>
-    <table class="eval-table">
+    <table class="eval-table" style="margin-bottom: 24px;">
         <thead>
-            <tr><th>Model</th><th>MAE (Rp)</th><th>RMSE</th><th>MAPE (%)</th><th>Akurasi Arah</th></tr>
+            <tr><th>Model</th><th>MAE (Rp)</th><th>RMSE</th><th>MAPE (%)</th></tr>
         </thead>
         <tbody>
             {% for model, data in metrics.metrics.items() %}
@@ -32,12 +32,38 @@
                     <td>{{ m.MAE | fmt }}</td>
                     <td>{{ m.RMSE | fmt }}</td>
                     <td>{{ m.MAPE | fmt(4) }}%</td>
-                    <td>{{ m.Akurasi_Arah | fmt(1) if m.Akurasi_Arah else '-' }}%</td>
                 </tr>
                 {% endif %}
             {% endfor %}
         </tbody>
     </table>
+
+    <h3>Grafik Pergerakan Kurs (Data Training 80%)</h3>
+    <canvas id="chartTraining" height="90"></canvas>
 </div>
+
+<div id="training-data" data-history='{{ metrics.history_train | tojson }}' style="display:none;"></div>
+
+<script>
+const historyTrain = JSON.parse(document.getElementById('training-data').dataset.history);
+Chart.defaults.color = '#64748b';
+Chart.defaults.borderColor = '#e2e8f0';
+new Chart(document.getElementById('chartTraining'), {
+  type: 'line',
+  data: {
+    labels: historyTrain.tanggal,
+    datasets: [
+      {label: 'Aktual (Train)', data: historyTrain.aktual, borderColor: '#0f172a', borderWidth: 1.5, pointRadius: 0},
+      {label: 'XGBoost', data: historyTrain.prediksi_xgboost, borderColor: '#3b82f6', borderWidth: 1.5, pointRadius: 0},
+      {label: 'LightGBM', data: historyTrain.prediksi_lightgbm, borderColor: '#f59e0b', borderWidth: 1.5, pointRadius: 0},
+    ]
+  },
+  options: { 
+    animation: false,
+    interaction: {mode: 'index', intersect: false},
+    scales: { x: {ticks: {maxTicksLimit: 10}}, y: {title: {display: true, text: 'Kurs (Rp)'}} }
+  }
+});
+</script>
 {% endif %}
 {% endblock %}

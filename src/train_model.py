@@ -37,36 +37,48 @@ def train_final():
     xgb_p, lgbm_p = load_best_params()
     models = {"XGBoost": XGBRegressor(**xgb_p), "LightGBM": LGBMRegressor(**lgbm_p)}
     
-    metrics, pred_test_rupiah = {}, {}
+    metrics, pred_test_rupiah, pred_train_rupiah = {}, {}, {}
+    
     for nama, model in models.items():
         model.fit(X_train, y_train)
         
+        # --- Prediksi Data Training ---
         pred_train_sc = model.predict(X_train)
-        pred_train_rupiah = scaler_y.inverse_transform(pred_train_sc.reshape(-1, 1)).flatten()
+        pred_train_delta = scaler_y.inverse_transform(pred_train_sc.reshape(-1, 1)).flatten()
+        pred_train_mutlak = close_train_rupiah + pred_train_delta
+        pred_train_rupiah[nama] = pred_train_mutlak
         
+        # --- Prediksi Data Testing ---
         pred_scaled = model.predict(X_test)
-        pred_rupiah = scaler_y.inverse_transform(pred_scaled.reshape(-1, 1)).flatten()
-        pred_test_rupiah[nama] = pred_rupiah
+        pred_delta = scaler_y.inverse_transform(pred_scaled.reshape(-1, 1)).flatten()
+        pred_test_mutlak = close_test_rupiah + pred_delta
+        pred_test_rupiah[nama] = pred_test_mutlak
         
         metrics[nama] = {
-            "Training": evaluate_all(y_train_rupiah, pred_train_rupiah, close_train_rupiah),
-            "Testing": evaluate_all(y_test_rupiah, pred_rupiah, close_test_rupiah),
+            "Training": evaluate_all(y_train_rupiah, pred_train_mutlak, close_train_rupiah),
+            "Testing": evaluate_all(y_test_rupiah, pred_test_mutlak, close_test_rupiah),
         }
         
-    # Simpan model 80% untuk Web
     joblib.dump(models["XGBoost"], MODELS_DIR / "xgboost_model.pkl")
     joblib.dump(models["LightGBM"], MODELS_DIR / "lightgbm_model.pkl")
 
+    # Simpan history train dan test ke metrics
     result = {
         "metrics": metrics, "features": fitur, "n_lags": N_LAGS,
-        "history": {
+        "history_train": {
+            "tanggal": train["Tanggal"].tolist(), 
+            "aktual": y_train_rupiah.tolist(),
+            "prediksi_xgboost": pred_train_rupiah["XGBoost"].tolist(), 
+            "prediksi_lightgbm": pred_train_rupiah["LightGBM"].tolist()
+        },
+        "history": { # history untuk testing
             "tanggal": test["Tanggal"].tolist(), "aktual": y_test_rupiah.tolist(),
             "prediksi_xgboost": pred_test_rupiah["XGBoost"].tolist(), "prediksi_lightgbm": pred_test_rupiah["LightGBM"].tolist()
         }
     }
     with open(MODELS_DIR / "metrics.json", "w") as f:
         json.dump(result, f, indent=2, default=lambda o: o.item() if isinstance(o, np.generic) else str(o))
-    print("Training final selesai. Model 80% disimpan untuk Web.")
+    print("Training final selesai. Grafik training dan testing disimpan.")
 
 if __name__ == "__main__":
     train_final()

@@ -12,19 +12,29 @@ def evaluasi_lag(n_lags):
     scaler_y = joblib.load(MODELS_DIR / "scaler_y.pkl")
     
     fitur = ["Open", "High", "Low", "Close"] + [f"Lag{i}" for i in range(1, n_lags + 1)]
-    X_train, y_train = train[fitur], train["Target"]
+    
+    X_train, y_train = train[fitur], train["Target"] # Target = Delta
     X_test = test[fitur]
+    
+    # Ambil Harga Mutlak asli dan Harga Close untuk konversi
     y_test_rupiah = test["Target_Aktual"]
+    close_test = test["Close_Aktual"]
     
     model = XGBRegressor(n_estimators=500, max_depth=4, learning_rate=0.05, random_state=42)
     model.fit(X_train, y_train)
     
     pred_scaled = model.predict(X_test)
-    pred_rupiah = scaler_y.inverse_transform(pred_scaled.reshape(-1, 1)).flatten()
     
-    mae = mean_absolute_error(y_test_rupiah, pred_rupiah)
-    rmse = np.sqrt(mean_squared_error(y_test_rupiah, pred_rupiah))
-    mape = np.mean(np.abs((y_test_rupiah - pred_rupiah) / y_test_rupiah)) * 100
+    # 1. Kembalikan skala (inverse transform) ke Delta Rupiah
+    pred_delta = scaler_y.inverse_transform(pred_scaled.reshape(-1, 1)).flatten()
+    
+    # 2. Ubah Delta menjadi Harga Mutlak (Harga hari ini + Delta)
+    pred_mutlak = close_test + pred_delta
+    
+    # 3. Hitung error menggunakan Harga Mutlak
+    mae = mean_absolute_error(y_test_rupiah, pred_mutlak)
+    rmse = np.sqrt(mean_squared_error(y_test_rupiah, pred_mutlak))
+    mape = np.mean(np.abs((y_test_rupiah - pred_mutlak) / y_test_rupiah)) * 100
     return mae, rmse, mape
 
 if __name__ == "__main__":

@@ -46,7 +46,6 @@
       {% endfor %}
     </tbody>
   </table>
-  <p class="hint">Prediksi H+2 hingga H+5 menggunakan metode <em>Recursive Forecasting</em> (hasil H+1 dipakai untuk memprediksi H+2, dan seterusnya).</p>
 </div>
 
 {% if banding %}
@@ -54,7 +53,7 @@
   <h3>Perbandingan dengan Close Besok (Aktual)</h3>
   <table class="eval-table">
     <thead>
-      <tr><th>Model</th><th>Prediksi</th><th>Aktual</th><th>Selisih</th><th>Error (%)</th><th>Arah</th></tr>
+      <tr><th>Model</th><th>Prediksi</th><th>Aktual</th><th>Selisih</th><th>Error (%)</th></tr>
     </thead>
     <tbody>
       {% for b in banding %}
@@ -64,7 +63,6 @@
         <td>Rp {{ target | fmt }}</td>
         <td>{{ '%+.2f'|format(b.selisih) | replace('.', ',') }}</td>
         <td>{{ '%.3f'|format(b.persen) | replace('.', ',') }}%</td>
-        <td>{{ 'Benar' if b.arah_benar else 'Salah' }}</td>
       </tr>
       {% endfor %}
     </tbody>

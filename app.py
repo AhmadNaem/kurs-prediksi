@@ -22,7 +22,6 @@ app.config['UPLOAD_FOLDER'] = 'uploads'
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
 def _load_artifacts():
-    # Menggunakan Model 80% (Opsi 1)
     wajib = ["xgboost_model.pkl", "lightgbm_model.pkl", "metrics.json", "scaler.pkl", "scaler_y.pkl"]
     if any(not (MODELS_DIR / n).exists() for n in wajib):
         return None, "Model belum ada. Silakan lakukan Training di menu Web terlebih dahulu."
@@ -46,33 +45,29 @@ def fmt(value, desimal=2):
     if value is None: return "-"
     return f"{value:,.{desimal}f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
-# --- FUNGSI MULTI-STEP FORECASTING (5 HARI) ---
 def prediksi_multistep(model, scaler_x, scaler_y, data, n_steps, n_lags):
     current_data = data.copy()
     hasil = []
     
-    # Scaler selalu dibuat untuk 7 Lag di siapkan_data.py
     fitur_scaler = ["Open", "High", "Low", "Close"] + [f"Lag{i}" for i in range(1, 8)]
-    # Model hanya dilatih dengan n_lags (misal 3)
     fitur_model = ["Open", "High", "Low", "Close"] + [f"Lag{i}" for i in range(1, n_lags + 1)]
     
     for _ in range(n_steps):
-        # Lengkapi data dengan dummy 0 untuk Lag yang tidak dipakai model (misal Lag4-7)
         row_data = {f: 0.0 for f in fitur_scaler}
         for f in fitur_model:
             row_data[f] = current_data[f]
             
         X_new_full = pd.DataFrame([row_data])[fitur_scaler]
         X_scaled_full = scaler_x.transform(X_new_full)
-        
-        # Ambil kembali hanya fitur yang dipakai model
         X_model = pd.DataFrame(X_scaled_full, columns=fitur_scaler)[fitur_model]
         
         pred_sc = model.predict(X_model)
-        pred_rupiah = float(scaler_y.inverse_transform(pred_sc.reshape(-1, 1))[0][0])
+        delta_rupiah = float(scaler_y.inverse_transform(pred_sc.reshape(-1, 1))[0][0])
+        
+        close_hari_ini = current_data["Close"]
+        pred_rupiah = close_hari_ini + delta_rupiah
         hasil.append(pred_rupiah)
         
-        # Update fitur untuk langkah berikutnya
         for i in range(n_lags, 1, -1):
             current_data[f"Lag{i}"] = current_data[f"Lag{i-1}"]
         current_data["Lag1"] = current_data["Close"]
@@ -84,7 +79,6 @@ def prediksi_multistep(model, scaler_x, scaler_y, data, n_steps, n_lags):
         
     return hasil
 
-# --- MENU 1: FORM PREDIKSI ---
 @app.route("/", methods=["GET", "POST"])
 def input_data():
     if ARTIFACTS is None:
@@ -106,7 +100,6 @@ def input_data():
             if target_str and target_str.strip() != "":
                 target = float(target_str.replace(',', '.'))
             
-            # PREDIKSI 5 HARI
             n_steps = 5
             pred_xgb_list = prediksi_multistep(ARTIFACTS["xgb"], ARTIFACTS["scaler_x"], ARTIFACTS["scaler_y"], angka, n_steps, n_lags)
             pred_lgbm_list = prediksi_multistep(ARTIFACTS["lgbm"], ARTIFACTS["scaler_x"], ARTIFACTS["scaler_y"], angka, n_steps, n_lags)
@@ -127,25 +120,19 @@ def input_data():
                 for nama, pred in (("XGBoost", pred_xgb), ("LightGBM", pred_lgbm)):
                     selisih = pred - target
                     persen = abs(selisih) / target * 100
-                    arah_benar = (pred > close and target > close) or (pred < close and target < close) or (pred == close and target == close)
                     banding.append({
-                        "model": nama, "prediksi": pred, "selisih": selisih,
-                        "persen": persen, "arah_benar": arah_benar
+                        "model": nama, "prediksi": pred, "selisih": selisih, "persen": persen
                     })
 
             labels = [f"Lag{i}" for i in range(n_lags, 0, -1)] + ["Hari ini"] + [f"H+{i}" for i in range(1, n_steps + 1)]
             aktual_grafik = [angka[f"Lag{i}"] for i in range(n_lags, 0, -1)] + [close]
             
-            if target is not None:
-                aktual_grafik.append(target)
-            else:
-                aktual_grafik.append(None)
-            for _ in range(1, n_steps):
-                aktual_grafik.append(None)
+            if target is not None: aktual_grafik.append(target)
+            else: aktual_grafik.append(None)
+            for _ in range(1, n_steps): aktual_grafik.append(None)
 
             grafik = {
-                "labels": labels,
-                "aktual": aktual_grafik,
+                "labels": labels, "aktual": aktual_grafik,
                 "xgboost": [None]*n_lags + [close] + pred_xgb_list,
                 "lightgbm": [None]*n_lags + [close] + pred_lgbm_list,
             }
@@ -160,26 +147,19 @@ def input_data():
             
     return render_template("input_data.html", active="input", fitur=fitur, n_lags=n_lags, model_error=None)
 
-
-# --- MENU 2: TRAINING ---
 @app.route("/training", methods=["GET", "POST"])
 def training():
     if request.method == "POST":
         file = request.files.get('file')
-        if not file or file.filename == '':
-            flash("File belum dipilih.", "error")
-            return redirect(url_for('training'))
-        
+        if not file or file.filename == '': return redirect(url_for('training'))
         filename = secure_filename(file.filename)
         filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
         file.save(filepath)
-        
         try:
-            if filename.endswith('.xlsx') or filename.endswith('.xls'):
+            if filename.endswith(('.xlsx', '.xls')):
                 df = pd.read_excel(filepath)
-                temp_csv = filepath + ".csv"
-                df.to_csv(temp_csv, index=False)
-                filepath = temp_csv
+                filepath = filepath + ".csv"
+                df.to_csv(filepath, index=False)
             
             import shutil
             shutil.copy(filepath, os.path.join('data', 'usdidr_clean.csv'))
@@ -190,102 +170,72 @@ def training():
             
             global ARTIFACTS, MODEL_ERROR
             ARTIFACTS, MODEL_ERROR = _load_artifacts()
-            
-            flash("Training berhasil! Model web diperbarui dengan data baru.", "success")
-            return redirect(url_for('training'))
+            flash("Training berhasil!", "success")
         except Exception as e:
             flash(f"Gagal training: {str(e)}", "error")
-            return redirect(url_for('training'))
-            
+        return redirect(url_for('training'))
     return render_template("training.html", active="training", metrics=ARTIFACTS["metrics"] if ARTIFACTS else None)
 
-
-# --- MENU 3: TESTING ---
 @app.route("/testing", methods=["GET", "POST"])
 def testing():
     hasil = None
     if request.method == "POST":
         file = request.files.get('file')
-        if not file or file.filename == '':
-            flash("File belum dipilih.", "error")
-            return redirect(url_for('testing'))
-            
+        if not file or file.filename == '': return redirect(url_for('testing'))
         try:
-            if file.filename.endswith('.csv'):
-                df = pd.read_csv(file)
-            else:
-                df = pd.read_excel(file)
-            
-            if "Tanggal" in df.columns:
-                df["Tanggal"] = pd.to_datetime(df["Tanggal"])
+            df = pd.read_csv(file) if file.filename.endswith('.csv') else pd.read_excel(file)
+            if "Tanggal" in df.columns: df["Tanggal"] = pd.to_datetime(df["Tanggal"])
             
             n_lags = ARTIFACTS["metrics"].get("n_lags", 3)
             fitur = ARTIFACTS["metrics"]["features"]
             
-            # === PERBAIKAN: CEK DULU, JANGAN ASAL BUAT ===
-            lag_cols = [f"Lag{i}" for i in range(1, n_lags + 1)]
-            if not all(col in df.columns for col in lag_cols):
-                for i in range(1, n_lags + 1):
-                    df[f"Lag{i}"] = df["Close"].shift(i)
-            
-            if "Target" not in df.columns:
-                df["Target"] = df["Close"].shift(-1)
+            if not all(f"Lag{i}" in df.columns for i in range(1, n_lags + 1)):
+                for i in range(1, n_lags + 1): df[f"Lag{i}"] = df["Close"].shift(i)
+            if "Target" not in df.columns: df["Target"] = df["Close"].shift(-1)
                 
             df = df.dropna().reset_index(drop=True)
-            
             X_test = df[fitur]
             
-            # Deteksi jika yang di-upload adalah data_testing.csv (sudah ada Target_Aktual)
+            # === PERBAIKAN LOGIKA TESTING ===
+            # Cek apakah ini file data_testing.csv dari siapkan_data.py (punya Target_Aktual)
             if "Target_Aktual" in df.columns:
-                y_test = df["Target_Aktual"]
-                if df["Close"].mean() < 100: 
-                    # Ambil kolom yang dipakai model saja
-                    X_test_scaled = df[[f for f in fitur if f not in ["Open", "High", "Low", "Close"]]].values # Simplified fallback
-                    # Sebenarnya data_testing.csv dari siapkan_data.py sudah di-scale untuk kolom yang dipakai
-                    X_test_scaled = X_test.values 
-                else:
-                    X_test_scaled = ARTIFACTS["scaler_x"].transform(X_test)
+                y_test = df["Target_Aktual"].values
+                close_vals = df["Close_Aktual"].values # Ambil harga asli Rupiah
+                X_test_scaled = X_test.values # Fitur sudah di-scale di file
             else:
-                y_test = df["Target"]
-                if df["Close"].mean() < 100:
+                # Jika file CSV baru (mentah)
+                y_test = df["Target"].values
+                close_vals = df["Close"].values # Ambil harga asli Rupiah
+                # Normalisasi fitur mentah
+                if df["Close"].mean() < 100: 
+                    # Kalau ternyata yang di-upload data 0-1 tapi gak ada Target_Aktual
                     X_test = pd.DataFrame(ARTIFACTS["scaler_x"].inverse_transform(X_test), columns=X_test.columns)
-                    y_test = ARTIFACTS["scaler_y"].inverse_transform(y_test.values.reshape(-1, 1)).flatten()
-                else:
-                    y_test = y_test.values
+                    y_test = ARTIFACTS["scaler_y"].inverse_transform(y_test.reshape(-1, 1)).flatten()
                 X_test_scaled = ARTIFACTS["scaler_x"].transform(X_test)
             
             pred_xgb_sc = ARTIFACTS["xgb"].predict(X_test_scaled)
             pred_lgbm_sc = ARTIFACTS["lgbm"].predict(X_test_scaled)
             
-            pred_xgb = ARTIFACTS["scaler_y"].inverse_transform(pred_xgb_sc.reshape(-1, 1)).flatten()
-            pred_lgbm = ARTIFACTS["scaler_y"].inverse_transform(pred_lgbm_sc.reshape(-1, 1)).flatten()
+            # Prediksi Delta
+            pred_xgb_delta = ARTIFACTS["scaler_y"].inverse_transform(pred_xgb_sc.reshape(-1, 1)).flatten()
+            pred_lgbm_delta = ARTIFACTS["scaler_y"].inverse_transform(pred_lgbm_sc.reshape(-1, 1)).flatten()
+            
+            # Konversi Delta ke Harga Mutlak (Harga hari ini + Delta)
+            pred_xgb = close_vals + pred_xgb_delta
+            pred_lgbm = close_vals + pred_lgbm_delta
             
             def hitung_metrik(y, p):
-                return {
-                    "MAE": mean_absolute_error(y, p),
-                    "RMSE": math.sqrt(mean_squared_error(y, p)),
-                    "MAPE": np.mean(np.abs((y - p) / y)) * 100
-                }
+                return {"MAE": mean_absolute_error(y, p), "RMSE": math.sqrt(mean_squared_error(y, p)), "MAPE": np.mean(np.abs((y - p) / y)) * 100}
                 
             max_pts = min(len(y_test), 50)
             labels = df["Tanggal"].dt.strftime('%Y-%m-%d').tolist()[:max_pts] if "Tanggal" in df.columns else list(range(max_pts))
             
-            history_test = {
-                "labels": labels,
-                "aktual": y_test.tolist()[:max_pts],
-                "xgb": pred_xgb.tolist()[:max_pts],
-                "lgbm": pred_lgbm.tolist()[:max_pts]
-            }
+            history_test = {"labels": labels, "aktual": y_test.tolist()[:max_pts], "xgb": pred_xgb.tolist()[:max_pts], "lgbm": pred_lgbm.tolist()[:max_pts]}
 
-            hasil = {
-                "XGBoost": hitung_metrik(y_test, pred_xgb),
-                "LightGBM": hitung_metrik(y_test, pred_lgbm),
-                "history": history_test
-            }
+            hasil = {"XGBoost": hitung_metrik(y_test, pred_xgb), "LightGBM": hitung_metrik(y_test, pred_lgbm), "history": history_test}
             flash("Testing berhasil!", "success")
         except Exception as e:
             flash(f"Gagal testing: {str(e)}", "error")
-            
     return render_template("testing.html", active="testing", hasil=hasil)
 
 if __name__ == "__main__":
